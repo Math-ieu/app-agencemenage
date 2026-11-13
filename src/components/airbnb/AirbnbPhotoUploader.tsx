@@ -11,7 +11,8 @@ import {
   ExternalLink, 
   RefreshCw
 } from 'lucide-react';
-import { uploadAirbnbPhoto } from '../../api/airbnb';
+import { resolveAirbnbMediaUrl, uploadAirbnbPhoto } from '../../api/airbnb';
+import '../../pages/airbnb/AirbnbCore.css';
 
 export interface AirbnbPhotoUploaderProps {
   label?: string;
@@ -125,7 +126,7 @@ export const AirbnbPhotoUploader: React.FC<AirbnbPhotoUploaderProps> = ({
     setUploadError(null);
   };
 
-  const previewUrl = value || '';
+  const previewUrl = resolveAirbnbMediaUrl(value);
 
   return (
     <div className={`airbnb-photo-uploader ${className}`} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>

@@ -2,7 +2,13 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/auth';
 import { getRolesPermissions } from './api/client';
-import { hasPermission } from './utils/permissions';
+import {
+  hasPermission,
+  normalizeRole,
+  isAirbnbOnlyRole,
+  AIRBNB_PERMISSIONS,
+} from './utils/permissions';
+import type { User } from './types';
 
 // Layout & Auth
 import AppLayout from './components/layout/AppLayout';
@@ -47,10 +53,42 @@ import RunnerApp from './pages/runner/RunnerApp';
 import EspaceLingeApp from './pages/laverie/EspaceLingeApp';
 
 
+const getHomeRouteForUser = (user: User | null): string => {
+  const role = normalizeRole(user);
+  if (role === 'runner') return '/runner';
+  if (role === 'responsable_linge') return '/laverie';
+  if (role === 'client_conciergerie') return '/portail-conciergerie';
+  if (role === 'responsable_facturation') return '/airbnb/facturation';
+  return '/';
+};
+
 // Navigation guard function
 const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
   const { isAuthenticated } = useAuthStore();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  return children;
+};
+
+const RoleGuardRoute = ({
+  allow,
+  children,
+}: {
+  allow: (user: User | null) => boolean;
+  children: JSX.Element;
+}) => {
+  const { user } = useAuthStore();
+  if (!allow(user)) {
+    return <Navigate to={getHomeRouteForUser(user)} replace />;
+  }
+  return children;
+};
+
+const BackofficeGuard = ({ children }: { children: JSX.Element }) => {
+  const { user } = useAuthStore();
+  const role = normalizeRole(user);
+  if (role === 'runner' || role === 'responsable_linge' || role === 'client_conciergerie') {
+    return <Navigate to={getHomeRouteForUser(user)} replace />;
+  }
   return children;
 };
 
@@ -60,9 +98,62 @@ const PermissionRoute = ({ permission, children }: { permission: string; childre
   const permissions = permission.split('|');
   const allowed = permissions.some(perm => hasPermission(user, perm.trim()));
   if (!allowed) {
-    return <Navigate to="/" replace />;
+    const fallback = getHomeRouteForUser(user);
+    const safeFallback =
+      fallback === '/' && !hasPermission(user, 'consulter_dashboard')
+        ? '/parametres/profil'
+        : fallback;
+    return <Navigate to={safeFallback} replace />;
   }
   return children;
+};
+
+const ClassicBackofficeOnly = ({ children }: { children: JSX.Element }) => {
+  const { user } = useAuthStore();
+  if (isAirbnbOnlyRole(user)) {
+    return <Navigate to={getHomeRouteForUser(user)} replace />;
+  }
+  return children;
+};
+
+const HomeIndexRoute = () => {
+  const { user } = useAuthStore();
+  if (normalizeRole(user) === 'responsable_facturation') {
+    return <Navigate to="/airbnb/facturation" replace />;
+  }
+  return (
+    <PermissionRoute permission="consulter_dashboard">
+      <Dashboard />
+    </PermissionRoute>
+  );
+};
+
+const AirbnbIndexRedirect = () => {
+  const { user } = useAuthStore();
+  const role = normalizeRole(user);
+  if (role === 'responsable_facturation') return <Navigate to="/airbnb/facturation" replace />;
+  if (role === 'operationnel') return <Navigate to="/airbnb/planning" replace />;
+  return <Navigate to="/airbnb/clients-biens" replace />;
+};
+
+const LingeAliasRoute = () => {
+  const { user } = useAuthStore();
+  const role = normalizeRole(user);
+  if (role === 'runner') return <Navigate to="/runner" replace />;
+  if (role === 'responsable_linge') return <Navigate to="/laverie" replace />;
+  if (role === 'client_conciergerie') return <Navigate to="/portail-conciergerie" replace />;
+  if (AIRBNB_PERMISSIONS.canAccessRunnerLaverieSupervision(user)) {
+    return <Navigate to="/airbnb/runner-laverie" replace />;
+  }
+  return <Navigate to={getHomeRouteForUser(user)} replace />;
+};
+
+const FinanceIndexRedirect = () => {
+  const { user } = useAuthStore();
+  if (normalizeRole(user) === 'responsable_facturation') {
+    return <Navigate to="/airbnb/facturation" replace />;
+  }
+  return <Navigate to="/finance/vue-globale" replace />;
 };
 
 export default function App() {
@@ -93,7 +184,11 @@ export default function App() {
           path="/runner"
           element={
             <ProtectedRoute>
-              <RunnerApp />
+              <RoleGuardRoute
+                allow={(u) => ['runner', 'admin', 'moderateur', 'responsable_operations', 'charge_operations'].includes(normalizeRole(u))}
+              >
+                <RunnerApp />
+              </RoleGuardRoute>
             </ProtectedRoute>
           }
         />
@@ -101,7 +196,11 @@ export default function App() {
           path="/laverie"
           element={
             <ProtectedRoute>
-              <EspaceLingeApp />
+              <RoleGuardRoute
+                allow={(u) => ['responsable_linge', 'admin', 'moderateur', 'responsable_operations', 'charge_operations'].includes(normalizeRole(u))}
+              >
+                <EspaceLingeApp />
+              </RoleGuardRoute>
             </ProtectedRoute>
           }
         />
@@ -109,7 +208,27 @@ export default function App() {
           path="/portail-conciergerie"
           element={
             <ProtectedRoute>
-              <EspaceConciergerieView />
+              <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessConciergeriePortal}>
+                <EspaceConciergerieView />
+              </RoleGuardRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/airbnb/portail"
+          element={
+            <ProtectedRoute>
+              <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessConciergeriePortal}>
+                <EspaceConciergerieView />
+              </RoleGuardRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/airbnb/linge"
+          element={
+            <ProtectedRoute>
+              <LingeAliasRoute />
             </ProtectedRoute>
           }
         />
@@ -119,11 +238,14 @@ export default function App() {
           path="/"
           element={
             <ProtectedRoute>
-              <AppLayout />
+              <BackofficeGuard>
+                <AppLayout />
+              </BackofficeGuard>
             </ProtectedRoute>
           }
         >
-          <Route index element={<PermissionRoute permission="consulter_dashboard"><Dashboard /></PermissionRoute>} />
+          <Route index element={<HomeIndexRoute />} />
+          <Route path="dashboard" element={<HomeIndexRoute />} />
           <Route path="demandes" element={<PermissionRoute permission="consulter_demandes"><DemandesEnAttente /></PermissionRoute>} />
           <Route path="clients/:id" element={<PermissionRoute permission="consulter_clients"><ClientDetails /></PermissionRoute>} />
           <Route path="clients" element={<PermissionRoute permission="consulter_clients"><Clients /></PermissionRoute>} />
@@ -133,28 +255,88 @@ export default function App() {
           <Route path="gestion-abonnement" element={<PermissionRoute permission="consulter_abonnements|consulter_planning_abonnements|consulter_facturation_abonnements"><GestionAbonnements /></PermissionRoute>} />
           
           {/* Airbnb & Conciergerie Routes */}
-          <Route path="airbnb" element={<AirbnbLayout />}>
-            <Route index element={<Navigate to="/airbnb/clients-biens" replace />} />
+          <Route
+            path="airbnb"
+            element={
+              <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice}>
+                <AirbnbLayout />
+              </RoleGuardRoute>
+            }
+          >
+            <Route index element={<AirbnbIndexRedirect />} />
             <Route path="clients-biens" element={<ClientsBiensView />} />
-            <Route path="nouvelle-commande" element={<NouvelleCommandeView />} />
+            <Route path="biens" element={<ClientsBiensView />} />
+            <Route
+              path="nouvelle-commande"
+              element={
+                <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessAirbnbNouvelleCommande}>
+                  <NouvelleCommandeView />
+                </RoleGuardRoute>
+              }
+            />
             <Route path="commandes" element={<DossierCommandeView />} />
-            <Route path="runner-laverie" element={<RunnerLaverieView />} />
-            <Route path="planning" element={<PlanningExecutionView />} />
-            <Route path="facturation" element={<FacturationAirbnbView />} />
-            <Route path="espace-conciergerie" element={<EspaceConciergerieView />} />
-            <Route path="parametres" element={<ParametresAirbnbView />} />
+            <Route path="commandes/:id" element={<DossierCommandeView />} />
+            <Route
+              path="runner-laverie"
+              element={
+                <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessRunnerLaverieSupervision}>
+                  <RunnerLaverieView />
+                </RoleGuardRoute>
+              }
+            />
+            <Route
+              path="planning"
+              element={
+                <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessAirbnbPlanning}>
+                  <PlanningExecutionView />
+                </RoleGuardRoute>
+              }
+            />
+            <Route
+              path="objets-trouves"
+              element={
+                <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessAirbnbPlanning}>
+                  <PlanningExecutionView />
+                </RoleGuardRoute>
+              }
+            />
+            <Route
+              path="facturation"
+              element={
+                <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canViewAirbnbFacturation}>
+                  <FacturationAirbnbView />
+                </RoleGuardRoute>
+              }
+            />
+            <Route
+              path="espace-conciergerie"
+              element={
+                <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canAccessConciergeriePortal}>
+                  <EspaceConciergerieView />
+                </RoleGuardRoute>
+              }
+            />
+            <Route
+              path="parametres"
+              element={
+                <RoleGuardRoute allow={AIRBNB_PERMISSIONS.canReadAirbnbSettings}>
+                  <ParametresAirbnbView />
+                </RoleGuardRoute>
+              }
+            />
           </Route>
 
           <Route path="finance">
+            <Route index element={<FinanceIndexRedirect />} />
             <Route path="vue-globale" element={<PermissionRoute permission="voir_la_caisse"><VueGlobale /></PermissionRoute>} />
             <Route path="les-suivis" element={<PermissionRoute permission="consulter_dus_agences_profils|consulter_suivi_commerciaux"><LesSuivis /></PermissionRoute>} />
             <Route path="la-caisse" element={<PermissionRoute permission="consulter_tresorerie|mouvements_caisse|sorties_caisse"><LaCaisse /></PermissionRoute>} />
           </Route>
           <Route path="qualite" element={<PermissionRoute permission="consulter_retours_qualite"><Qualite /></PermissionRoute>} />
           <Route path="marketing" element={<PermissionRoute permission="consulter_marketing"><Marketing /></PermissionRoute>} />
-          <Route path="devis" element={<DevisList />} />
-          <Route path="devis/nouveau" element={<DevisNouveau />} />
-          <Route path="devis/calculateur" element={<MoteurDevis />} />
+          <Route path="devis" element={<ClassicBackofficeOnly><DevisList /></ClassicBackofficeOnly>} />
+          <Route path="devis/nouveau" element={<ClassicBackofficeOnly><DevisNouveau /></ClassicBackofficeOnly>} />
+          <Route path="devis/calculateur" element={<ClassicBackofficeOnly><MoteurDevis /></ClassicBackofficeOnly>} />
           <Route path="parametres">
             <Route path="profil" element={<ParametresProfil />} />
             <Route path="utilisateurs" element={<PermissionRoute permission="parametres_globaux"><ParametresUtilisateurs /></PermissionRoute>} />

@@ -5,7 +5,12 @@ import {
   DollarSign, Star, Megaphone, Settings, LogOut, ChevronLeft, ChevronRight, Menu, X, Globe, ChevronDown, Building2
 } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store/auth';
-import { hasPermission } from '../../utils/permissions';
+import {
+  hasPermission,
+  normalizeRole,
+  isAirbnbOnlyRole,
+  AIRBNB_PERMISSIONS,
+} from '../../utils/permissions';
 import logoUrl from '../../assets/LOGO-AGENCE-MENAGE.png';
 import { NotificationBell } from './NotificationBell';
 
@@ -28,6 +33,7 @@ const navItems = [
       { to: '/airbnb/planning', label: 'Planning & Exécution' },
       { to: '/airbnb/facturation', label: 'Facturation Conciergerie' },
       { to: '/airbnb/espace-conciergerie', label: 'Espace Conciergerie' },
+      { to: '/portail-conciergerie', label: 'Portail Conciergerie' },
       { to: '/airbnb/parametres', label: 'Paramètres' },
     ]
   },
@@ -73,19 +79,67 @@ export default function AppLayout() {
   const location = useLocation();
 
   useEffect(() => {
-    const role = (user?.role || '').toLowerCase().trim();
-    if (role === 'runner' || role === 'runner / chauffeur livreur') {
+    const role = normalizeRole(user);
+    if (role === 'runner') {
       navigate('/runner', { replace: true });
-    } else if (role === 'responsable_linge' || role === 'responsable linge / blanchisserie' || role === 'responsable linge') {
+    } else if (role === 'responsable_linge') {
       navigate('/laverie', { replace: true });
-    } else if (role === 'client_conciergerie' || role === 'client conciergerie') {
+    } else if (role === 'client_conciergerie') {
       navigate('/portail-conciergerie', { replace: true });
     }
   }, [user, navigate]);
 
+  const airbnbOnly = isAirbnbOnlyRole(user);
+  const currentRole = normalizeRole(user);
+
   const filteredNavItems = navItems.map(item => {
+    // Cloisonnement strict pour les rôles Airbnb-only (ex: responsable_facturation)
+    if (airbnbOnly) {
+      if (item.id === 'airbnb') {
+        if (!AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice(user)) return null;
+        const allowedAirbnbChildren = item.children!.filter(child => {
+          if (child.to === '/airbnb/facturation') return AIRBNB_PERMISSIONS.canViewAirbnbFacturation(user);
+          if (child.to === '/airbnb/clients-biens') return AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice(user);
+          if (child.to === '/airbnb/commandes') return AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice(user);
+          if (child.to === '/airbnb/runner-laverie') return AIRBNB_PERMISSIONS.canAccessRunnerLaverieSupervision(user);
+          if (child.to === '/airbnb/parametres') return AIRBNB_PERMISSIONS.canReadAirbnbSettings(user);
+          return false;
+        });
+        return allowedAirbnbChildren.length > 0 ? { ...item, children: allowedAirbnbChildren } : null;
+      }
+      if (item.to === '/clients' && currentRole === 'responsable_facturation') {
+        return hasPermission(user, 'consulter_clients') ? item : null;
+      }
+      if (item.id === 'parametres') {
+        return {
+          ...item,
+          children: item.children!.filter(child => child.to === '/parametres/profil'),
+        };
+      }
+      return null;
+    }
+
     // If item has children, filter children
     if ('children' in item && item.children) {
+      if (item.id === 'airbnb') {
+        if (!AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice(user)) return null;
+        const filteredAirbnbChildren = item.children.filter(child => {
+          if (child.to === '/airbnb/clients-biens') return AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice(user);
+          if (child.to === '/airbnb/nouvelle-commande') return AIRBNB_PERMISSIONS.canAccessAirbnbNouvelleCommande(user);
+          if (child.to === '/airbnb/commandes') return AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice(user);
+          if (child.to === '/airbnb/runner-laverie') return AIRBNB_PERMISSIONS.canAccessRunnerLaverieSupervision(user);
+          if (child.to === '/airbnb/planning') return AIRBNB_PERMISSIONS.canAccessAirbnbPlanning(user);
+          if (child.to === '/airbnb/facturation') return AIRBNB_PERMISSIONS.canViewAirbnbFacturation(user);
+          if (child.to === '/airbnb/espace-conciergerie' || child.to === '/portail-conciergerie') {
+            return AIRBNB_PERMISSIONS.canAccessConciergeriePortal(user);
+          }
+          if (child.to === '/airbnb/parametres') return AIRBNB_PERMISSIONS.canReadAirbnbSettings(user);
+          return true;
+        });
+        if (filteredAirbnbChildren.length === 0) return null;
+        return { ...item, children: filteredAirbnbChildren };
+      }
+
       const filteredChildren = item.children.filter(child => {
         if (child.to === '/finance/vue-globale') {
           return hasPermission(user, 'voir_la_caisse');
@@ -140,7 +194,7 @@ export default function AppLayout() {
     
     return item;
   }).filter((item): item is typeof navItems[number] => item !== null);
-  const [expandedItems, setExpandedItems] = useState<string[]>(['seo', 'finance', 'parametres']);
+  const [expandedItems, setExpandedItems] = useState<string[]>(['airbnb', 'seo', 'finance', 'parametres']);
 
   const toggleExpand = (id: string) => {
     setExpandedItems(prev => 
@@ -201,7 +255,22 @@ export default function AppLayout() {
                 <div key={item.id} className={`nav-group ${isChildActive ? 'group-active' : ''}`}>
                   <button 
                     className={`nav-item nav-parent ${isExpanded ? 'nav-parent-expanded' : ''} ${isChildActive ? 'nav-parent-active' : ''}`}
-                    onClick={() => toggleExpand(item.id!)}
+                    onClick={() => {
+                      if (item.id === 'airbnb') {
+                        const targetAirbnb =
+                          currentRole === 'responsable_facturation' ? '/airbnb/facturation' : '/airbnb';
+                        if (!location.pathname.startsWith('/airbnb')) {
+                          navigate(targetAirbnb);
+                        }
+                        if (!isExpanded) {
+                          toggleExpand(item.id!);
+                        } else if (location.pathname.startsWith('/airbnb')) {
+                          toggleExpand(item.id!);
+                        }
+                        return;
+                      }
+                      toggleExpand(item.id!);
+                    }}
                   >
                     <span className="nav-icon">
                       <Icon size={20} />
@@ -274,10 +343,12 @@ export default function AppLayout() {
                   <p className="user-name">{user.full_name}</p>
                   <span className={`user-role-badge ${user.role?.toLowerCase() || ''}`}>
                     {(() => {
-                      const r = user.role?.toLowerCase().trim() || '';
+                      const r = normalizeRole(user);
                       if (r === 'responsable_commercial') return 'responsable commercial';
                       if (r === 'responsable_operations') return 'responsable opération';
                       if (r === 'charge_operations') return 'chargée des opérations';
+                      if (r === 'responsable_facturation') return 'responsable facturation';
+                      if (r === 'operationnel') return 'opérationnel';
                       return user.role?.replace(/_/g, ' ') || '';
                     })()}
                   </span>

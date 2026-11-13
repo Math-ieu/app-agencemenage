@@ -5,6 +5,7 @@ import { login, forgotPassword, resetPassword } from '../api/client';
 import { Eye, EyeOff, Loader2, Mail, User, Lock, ArrowRight, X } from 'lucide-react';
 import logoUrl from '../assets/LOGO-AGENCE-MENAGE.png';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
+import { normalizeRole } from '../utils/permissions';
 
 
 export default function LoginPage() {
@@ -35,13 +36,15 @@ export default function LoginPage() {
       const { data } = await login(loginVal, password);
       setAuth(data.user);
       
-      const role = (data.user?.role || '').toLowerCase().trim();
-      if (role === 'runner' || role === 'runner / chauffeur livreur') {
+      const role = normalizeRole(data.user?.role);
+      if (role === 'runner') {
         navigate('/runner');
-      } else if (role === 'responsable_linge' || role === 'responsable linge / blanchisserie' || role === 'responsable linge') {
+      } else if (role === 'responsable_linge') {
         navigate('/laverie');
-      } else if (role === 'client_conciergerie' || role === 'client conciergerie') {
+      } else if (role === 'client_conciergerie') {
         navigate('/portail-conciergerie');
+      } else if (role === 'responsable_facturation') {
+        navigate('/airbnb/facturation');
       } else {
         navigate('/');
       }

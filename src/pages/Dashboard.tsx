@@ -12,7 +12,42 @@ import { getDemandes, updateDemande, annulerDemande, confirmerCAO, getUsers, aff
 import { useToastStore } from '../store/toast';
 import { useAuthStore } from '../store/auth';
 import { encodeId } from '../utils/obfuscation';
-import { checkPermission, hasPermission, hasPermissionWithContext } from '../utils/permissions';
+import { checkPermission, hasPermission, hasPermissionWithContext, AIRBNB_PERMISSIONS } from '../utils/permissions';
+import { CommandeAirbnb, TdbInterventionsResponse, SuggestionIntervenante } from '../types/airbnb';
+import {
+  getTdbInterventions,
+  getCommandeAirbnb,
+  getSuggestionsIntervenantes,
+  assignerCommandeAirbnb,
+  downloadFicheMissionPdf,
+} from '../api/airbnb';
+
+const formatLocalDateISO = (d: Date): string => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const AIRBNB_LINGE_LABELS: Record<string, string> = {
+  depot_ramassage: 'Linge Dépôt + Ramassage',
+  depot_seul: 'Linge Dépôt seul',
+  ramassage_seul: 'Linge Ramassage seul',
+  sans_linge: 'Sans linge',
+};
+
+const AIRBNB_STATUT_BADGES: Record<string, { label: string; bg: string; color: string }> = {
+  remontee_tdb: { label: 'À assigner (18h)', bg: '#fef3c7', color: '#b45309' },
+  confirmee: { label: 'Confirmée (à assigner)', bg: '#fef3c7', color: '#b45309' },
+  saisie: { label: 'Saisie (à assigner)', bg: '#ffedd5', color: '#c2410c' },
+  assignee: { label: 'Assignée', bg: '#dbeafe', color: '#1d4ed8' },
+  en_cours: { label: 'En cours', bg: '#e0e7ff', color: '#4338ca' },
+  cloturee: { label: 'Clôturée', bg: '#dcfce7', color: '#15803d' },
+  ecart_linge: { label: 'Écart linge', bg: '#fee2e2', color: '#b91c1c' },
+  facturable: { label: 'Facturable', bg: '#d1fae5', color: '#047857' },
+  facturee: { label: 'Facturée', bg: '#f1f5f9', color: '#334155' },
+  suspendue: { label: 'Suspendue', bg: '#f1f5f9', color: '#64748b' },
+};
 import { getDynamicMonthPassagesCount, getDemandeStartDate, getDemandeStartTime, calculateTotalPrice, PricingInput } from '../utils/pricing';
 import { normalizeFrequence, normalizeStructure, normalizeTimePref, normalizeMobilite, normalizeSexe, normalizeQuartier } from '../utils/formNormalizers';
 import { renderStatusBadge, getStatusInfo, formatUserRole } from '../utils/statusUtils';
@@ -472,6 +507,231 @@ export default function Dashboard() {
       getUsers({ role: 'charge_operations' }).then(res => setOperationsOfficers(res.data?.results || res.data)).catch(console.error);
     }
   }, [user]);
+
+  // Airbnb Conciergerie TDB J-1 18h & Jour J (Decision A4)
+  const canViewAirbnbTdb = AIRBNB_PERMISSIONS.canAccessAirbnbBackoffice(user);
+  const canAssignAirbnb = AIRBNB_PERMISSIONS.canAssignerAirbnb(user);
+  const [airbnbDateScope, setAirbnbDateScope] = useState<'today_and_j1' | 'today' | 'tomorrow' | 'custom'>('today_and_j1');
+  const [airbnbCustomDate, setAirbnbCustomDate] = useState<string>(() => formatLocalDateISO(new Date()));
+  const [airbnbBucketFilter, setAirbnbBucketFilter] = useState<
+    'tous' | 'a_assigner' | 'sans_demarrage_2h' | 'assignees' | 'en_cours' | 'cloturees' | 'ecarts_linge'
+  >('tous');
+  const [airbnbTdbToday, setAirbnbTdbToday] = useState<TdbInterventionsResponse | null>(null);
+  const [airbnbTdbTomorrow, setAirbnbTdbTomorrow] = useState<TdbInterventionsResponse | null>(null);
+  const [airbnbTdbCustom, setAirbnbTdbCustom] = useState<TdbInterventionsResponse | null>(null);
+  const [airbnbLoading, setAirbnbLoading] = useState(false);
+  const [airbnbRunners, setAirbnbRunners] = useState<User[]>([]);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+
+  // Modal Assigner (IA Suggestions)
+  const [assignModalCmd, setAssignModalCmd] = useState<CommandeAirbnb | null>(null);
+  const [assignModalLoading, setAssignModalLoading] = useState(false);
+  const [assignModalSuggestions, setAssignModalSuggestions] = useState<SuggestionIntervenante[]>([]);
+  const [assignIntervenante1, setAssignIntervenante1] = useState<number | null>(null);
+  const [assignIntervenante2, setAssignIntervenante2] = useState<number | null>(null);
+  const [assignRunnerId, setAssignRunnerId] = useState<number | null>(null);
+  const [assignSubmitting, setAssignSubmitting] = useState(false);
+
+  const fetchAirbnbTdb = async (showErrorToast = false) => {
+    if (!canViewAirbnbTdb) return;
+    setAirbnbLoading(true);
+    try {
+      const todayDate = new Date();
+      const tomorrowDate = new Date(todayDate);
+      tomorrowDate.setDate(todayDate.getDate() + 1);
+      const todayStr = formatLocalDateISO(todayDate);
+      const tomorrowStr = formatLocalDateISO(tomorrowDate);
+
+      if (airbnbDateScope === 'custom') {
+        const res = await getTdbInterventions({ date: airbnbCustomDate || todayStr });
+        setAirbnbTdbCustom(res.data);
+      } else {
+        const [todayRes, tomorrowRes] = await Promise.all([
+          getTdbInterventions({ date: todayStr }),
+          getTdbInterventions({ date: tomorrowStr }),
+        ]);
+        setAirbnbTdbToday(todayRes.data);
+        setAirbnbTdbTomorrow(tomorrowRes.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch Airbnb TDB interventions:', err);
+      if (showErrorToast) {
+        addToast('Impossible de charger le tableau de bord Airbnb', 'error');
+      }
+    } finally {
+      setAirbnbLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!canViewAirbnbTdb) return;
+    fetchAirbnbTdb(false);
+  }, [canViewAirbnbTdb, airbnbDateScope, airbnbCustomDate]);
+
+  useEffect(() => {
+    if (!canAssignAirbnb) return;
+    getUsers({ role: 'runner', is_active: 'true' })
+      .then((res) => {
+        const raw = res.data;
+        const list: User[] = Array.isArray(raw) ? raw : (raw?.results || []);
+        setAirbnbRunners(list);
+      })
+      .catch(() => {
+        setAirbnbRunners([]);
+      });
+  }, [canAssignAirbnb]);
+
+  const airbnbTdbSummary = useMemo(() => {
+    const responses: TdbInterventionsResponse[] = [];
+    if (airbnbDateScope === 'custom') {
+      if (airbnbTdbCustom) responses.push(airbnbTdbCustom);
+    } else if (airbnbDateScope === 'today') {
+      if (airbnbTdbToday) responses.push(airbnbTdbToday);
+    } else if (airbnbDateScope === 'tomorrow') {
+      if (airbnbTdbTomorrow) responses.push(airbnbTdbTomorrow);
+    } else {
+      if (airbnbTdbToday) responses.push(airbnbTdbToday);
+      if (airbnbTdbTomorrow) responses.push(airbnbTdbTomorrow);
+    }
+
+    const dedupe = (list: CommandeAirbnb[]) => {
+      const map = new Map<string, CommandeAirbnb>();
+      list.forEach((item) => map.set(item.id, item));
+      return Array.from(map.values());
+    };
+
+    const a_assigner = dedupe(responses.flatMap((r) => r.a_assigner || []));
+    const sans_demarrage_2h = dedupe(responses.flatMap((r) => r.sans_demarrage_2h || []));
+    const assignees = dedupe(responses.flatMap((r) => r.assignees || []));
+    const en_cours = dedupe(responses.flatMap((r) => r.en_cours || []));
+    const cloturees = dedupe(responses.flatMap((r) => r.cloturees || []));
+    const ecarts_linge = dedupe(responses.flatMap((r) => r.ecarts_linge || []));
+    const all = dedupe([
+      ...a_assigner,
+      ...sans_demarrage_2h,
+      ...assignees,
+      ...en_cours,
+      ...cloturees,
+      ...ecarts_linge,
+    ]);
+
+    return {
+      a_assigner,
+      sans_demarrage_2h,
+      assignees,
+      en_cours,
+      cloturees,
+      ecarts_linge,
+      all,
+    };
+  }, [airbnbDateScope, airbnbTdbToday, airbnbTdbTomorrow, airbnbTdbCustom]);
+
+  const airbnbDisplayedItems = useMemo(() => {
+    const source =
+      airbnbBucketFilter === 'tous'
+        ? airbnbTdbSummary.all
+        : airbnbTdbSummary[airbnbBucketFilter] || [];
+    const q = search.trim().toLowerCase();
+    if (!q) return source;
+    return source.filter((c) =>
+      [
+        c.numero,
+        c.bien_code,
+        c.bien_nom,
+        c.bien_quartier,
+        c.bien_ville,
+        c.client_name,
+        c.intervenante_name,
+        c.intervenante_2_name,
+      ]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [airbnbTdbSummary, airbnbBucketFilter, search]);
+
+  const handleDownloadFichePdf = async (cmd: CommandeAirbnb) => {
+    setDownloadingPdfId(cmd.id);
+    try {
+      const res = await downloadFicheMissionPdf(cmd.id);
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `fiche_mission_${cmd.numero || cmd.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to download fiche PDF:', err);
+      addToast('Erreur lors du téléchargement de la fiche mission PDF', 'error');
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
+
+  const openAssignAirbnbModal = async (cmd: CommandeAirbnb) => {
+    setAssignModalCmd(cmd);
+    setAssignIntervenante1(cmd.intervenante ?? null);
+    setAssignIntervenante2(cmd.intervenante_2 ?? null);
+    setAssignRunnerId(cmd.runner ?? null);
+    setAssignModalSuggestions([]);
+    setAssignModalLoading(true);
+    try {
+      const [detailRes, suggRes] = await Promise.all([
+        getCommandeAirbnb(cmd.id),
+        getSuggestionsIntervenantes({ commande_id: cmd.id }),
+      ]);
+      setAssignModalCmd(detailRes.data);
+      setAssignIntervenante1(detailRes.data.intervenante ?? null);
+      setAssignIntervenante2(detailRes.data.intervenante_2 ?? null);
+      setAssignRunnerId(detailRes.data.runner ?? null);
+      setAssignModalSuggestions(suggRes.data?.suggestions || []);
+    } catch (err) {
+      console.error('Failed to load Airbnb IA suggestions:', err);
+      addToast('Impossible de charger les suggestions IA pour cette intervention', 'error');
+    } finally {
+      setAssignModalLoading(false);
+    }
+  };
+
+  const handleSubmitAssignAirbnb = async () => {
+    if (!assignModalCmd || !assignIntervenante1) {
+      addToast('Veuillez sélectionner une intervenante principale', 'error');
+      return;
+    }
+    const isVillaRiad = assignModalCmd.bien_details?.typologie === 'villa_riad';
+    if (isVillaRiad) {
+      if (!assignIntervenante2) {
+        addToast('Villa / Riad : veuillez sélectionner une 2ème intervenante obligatoire', 'error');
+        return;
+      }
+      if (assignIntervenante2 === assignIntervenante1) {
+        addToast('Villa / Riad : les deux intervenantes doivent être distinctes', 'error');
+        return;
+      }
+    }
+    const needsRunner = assignModalCmd.nature_linge !== 'sans_linge';
+    setAssignSubmitting(true);
+    try {
+      const res = await assignerCommandeAirbnb(assignModalCmd.id, {
+        intervenante_id: assignIntervenante1,
+        intervenante_2_id: isVillaRiad ? assignIntervenante2 : null,
+        runner_id: needsRunner ? assignRunnerId : null,
+      });
+      addToast(res.data?.message || 'Intervention assignée avec succès', 'success');
+      setAssignModalCmd(null);
+      await fetchAirbnbTdb(false);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        "Erreur lors de l'assignation de l'intervention";
+      addToast(msg, 'error');
+    } finally {
+      setAssignSubmitting(false);
+    }
+  };
 
   const handleAffecter = async (demandeId: number, commercialId: number) => {
     try {
@@ -3135,10 +3395,30 @@ export default function Dashboard() {
             fontSize: '14px',
             cursor: 'pointer',
             transition: 'all 0.2s ease',
-            boxShadow: typeFilter === 'airbnb' ? '0 2px 4px rgba(3,114,101,0.2)' : 'none'
+            boxShadow: typeFilter === 'airbnb' ? '0 2px 4px rgba(3,114,101,0.2)' : 'none',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
           }}
         >
-          Air bnb ({demandes.filter(d => (d.service || '').toLowerCase().includes('airbnb') || (d.service || '').toLowerCase().includes('air bnb')).length})
+          <span>
+            Air bnb ({demandes.filter(d => (d.service || '').toLowerCase().includes('airbnb') || (d.service || '').toLowerCase().includes('air bnb')).length})
+          </span>
+          {canViewAirbnbTdb && airbnbTdbSummary.all.length > 0 && (
+            <span
+              style={{
+                backgroundColor: typeFilter === 'airbnb' ? 'rgba(255,255,255,0.22)' : '#e6f4f2',
+                color: typeFilter === 'airbnb' ? '#ffffff' : '#037265',
+                borderRadius: '999px',
+                padding: '1px 8px',
+                fontSize: '12px',
+                fontWeight: 700,
+              }}
+            >
+              {airbnbTdbSummary.all.length} TDB
+              {airbnbTdbSummary.a_assigner.length > 0 ? ` · ${airbnbTdbSummary.a_assigner.length} à assigner` : ''}
+            </span>
+          )}
         </button>
         {(() => {
           const aConfirmerCount = demandes.filter(d => d.statut === 'pres_a_confirmer').length;
@@ -3170,11 +3450,479 @@ export default function Dashboard() {
         })()}
       </div>
 
+      {/* Airbnb J-1 18h & Jour J Summary Banner */}
+      {typeFilter === 'tout' && canViewAirbnbTdb && (
+        airbnbTdbSummary.a_assigner.length > 0 ||
+        airbnbTdbSummary.sans_demarrage_2h.length > 0 ||
+        airbnbTdbSummary.ecarts_linge.length > 0
+      ) && (
+        <div
+          style={{
+            marginBottom: '16px',
+            padding: '12px 18px',
+            borderRadius: '12px',
+            backgroundColor: '#f0fdf4',
+            border: '1px solid #bbf7d0',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Building2 size={18} color="#037265" />
+            <span style={{ fontWeight: 700, color: '#065f46', fontSize: '14px' }}>
+              Airbnb J-1 18h & Jour J (Conciergerie) :
+            </span>
+            {airbnbTdbSummary.a_assigner.length > 0 && (
+              <span style={{ backgroundColor: '#fef3c7', color: '#b45309', padding: '3px 10px', borderRadius: '999px', fontSize: '12.5px', fontWeight: 700 }}>
+                {airbnbTdbSummary.a_assigner.length} à assigner
+              </span>
+            )}
+            {airbnbTdbSummary.sans_demarrage_2h.length > 0 && (
+              <span style={{ backgroundColor: '#ffedd5', color: '#c2410c', padding: '3px 10px', borderRadius: '999px', fontSize: '12.5px', fontWeight: 700 }}>
+                {airbnbTdbSummary.sans_demarrage_2h.length} sans démarrage (+2h)
+              </span>
+            )}
+            {airbnbTdbSummary.ecarts_linge.length > 0 && (
+              <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '3px 10px', borderRadius: '999px', fontSize: '12.5px', fontWeight: 700 }}>
+                {airbnbTdbSummary.ecarts_linge.length} écart(s) linge
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setTypeFilter('airbnb')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '8px',
+              backgroundColor: '#037265',
+              color: '#ffffff',
+              border: 'none',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Gérer les turnovers Airbnb →
+          </button>
+        </div>
+      )}
+
       {/* Content area */}
       {loading ? (
         <div className="loading-state"><div className="spinner" /></div>
       ) : (
         <>
+          {typeFilter === 'airbnb' && canViewAirbnbTdb && (
+            <div
+              style={{
+                marginBottom: '24px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '14px',
+                padding: '20px',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+              }}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Building2 size={20} color="#037265" />
+                    <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
+                      Airbnb J-1 18h & Jour J (Conciergerie)
+                    </h2>
+                  </div>
+                  <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>
+                    Remontées automatiques 18h (J+1) et suivi temps réel des turnovers Conciergerie.
+                  </p>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                  {(
+                    [
+                      { id: 'today_and_j1', label: 'Jour J + Demain (18h)' },
+                      { id: 'today', label: "Aujourd'hui" },
+                      { id: 'tomorrow', label: 'Demain (J+1)' },
+                      { id: 'custom', label: 'Date précise' },
+                    ] as const
+                  ).map((scope) => (
+                    <button
+                      key={scope.id}
+                      type="button"
+                      onClick={() => setAirbnbDateScope(scope.id)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: '8px',
+                        border: airbnbDateScope === scope.id ? '1px solid #037265' : '1px solid #cbd5e1',
+                        backgroundColor: airbnbDateScope === scope.id ? '#037265' : '#f8fafc',
+                        color: airbnbDateScope === scope.id ? '#ffffff' : '#334155',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {scope.label}
+                    </button>
+                  ))}
+                  {airbnbDateScope === 'custom' && (
+                    <input
+                      type="date"
+                      value={airbnbCustomDate}
+                      onChange={(e) => setAirbnbCustomDate(e.target.value)}
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '13px',
+                      }}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => fetchAirbnbTdb(true)}
+                    disabled={airbnbLoading}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#334155',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: airbnbLoading ? 'wait' : 'pointer',
+                    }}
+                  >
+                    <RefreshCw size={14} className={airbnbLoading ? 'spin' : ''} />
+                    Actualiser
+                  </button>
+                  <Link
+                    to="/airbnb/commandes"
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      backgroundColor: '#ecfdf5',
+                      color: '#037265',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Module Conciergerie →
+                  </Link>
+                </div>
+              </div>
+
+              {/* 6 TDB Bucket Filter Pills */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+                {(
+                  [
+                    { key: 'tous', label: 'Tous', count: airbnbTdbSummary.all.length, bg: '#f1f5f9', color: '#334155' },
+                    { key: 'a_assigner', label: 'À assigner', count: airbnbTdbSummary.a_assigner.length, bg: '#fef3c7', color: '#b45309' },
+                    { key: 'sans_demarrage_2h', label: 'Retard démarrage > 2h', count: airbnbTdbSummary.sans_demarrage_2h.length, bg: '#ffedd5', color: '#c2410c' },
+                    { key: 'assignees', label: 'Assignées', count: airbnbTdbSummary.assignees.length, bg: '#dbeafe', color: '#1d4ed8' },
+                    { key: 'en_cours', label: 'En cours', count: airbnbTdbSummary.en_cours.length, bg: '#e0e7ff', color: '#4338ca' },
+                    { key: 'cloturees', label: 'Clôturées', count: airbnbTdbSummary.cloturees.length, bg: '#dcfce7', color: '#15803d' },
+                    { key: 'ecarts_linge', label: 'Écarts linge', count: airbnbTdbSummary.ecarts_linge.length, bg: '#fee2e2', color: '#b91c1c' },
+                  ] as const
+                ).map((bucket) => {
+                  const active = airbnbBucketFilter === bucket.key;
+                  return (
+                    <button
+                      key={bucket.key}
+                      type="button"
+                      onClick={() => setAirbnbBucketFilter(bucket.key)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: '999px',
+                        border: active ? '2px solid #037265' : '1px solid #e2e8f0',
+                        backgroundColor: active ? '#037265' : bucket.bg,
+                        color: active ? '#ffffff' : bucket.color,
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {bucket.label} ({bucket.count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {airbnbLoading ? (
+                <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
+                  Chargement des interventions Airbnb...
+                </div>
+              ) : airbnbDisplayedItems.length === 0 ? (
+                <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', backgroundColor: '#f8fafc', borderRadius: '10px' }}>
+                  Aucun turnover Airbnb Conciergerie dans cette catégorie pour la période sélectionnée.
+                </div>
+              ) : viewMode === 'list' ? (
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="data-table" style={{ width: '100%' }}>
+                    <thead>
+                      <tr>
+                        <th>Réf & Date</th>
+                        <th>Bien / Code</th>
+                        <th>Quartier / Zone</th>
+                        <th>Client</th>
+                        <th>Heure & Créneau</th>
+                        <th>Options / Linge</th>
+                        <th>Intervenante(s)</th>
+                        <th>Statut</th>
+                        <th style={{ textAlign: 'right' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {airbnbDisplayedItems.map((cmd) => {
+                        const statutInfo = AIRBNB_STATUT_BADGES[cmd.statut] || { label: cmd.statut, bg: '#f1f5f9', color: '#334155' };
+                        const todayStr = formatLocalDateISO(new Date());
+                        const isToday = cmd.date_prestation === todayStr;
+                        const canAssignRow = canAssignAirbnb && !['cloturee', 'facturable', 'facturee', 'annulee'].includes(cmd.statut);
+                        return (
+                          <tr key={cmd.id}>
+                            <td>
+                              <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '13px' }}>{cmd.numero}</div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                                <span style={{ fontSize: '12px', color: '#64748b' }}>{cmd.date_prestation}</span>
+                                <span
+                                  style={{
+                                    fontSize: '10.5px',
+                                    fontWeight: 700,
+                                    padding: '1px 6px',
+                                    borderRadius: '4px',
+                                    backgroundColor: isToday ? '#dbeafe' : '#fef3c7',
+                                    color: isToday ? '#1d4ed8' : '#b45309',
+                                  }}
+                                >
+                                  {isToday ? 'Jour J' : 'J-1 / Demain'}
+                                </span>
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 700, color: '#037265', fontSize: '13px' }}>{cmd.bien_code || '—'}</div>
+                              {cmd.bien_nom && <div style={{ fontSize: '12px', color: '#475569' }}>{cmd.bien_nom}</div>}
+                            </td>
+                            <td>
+                              <div style={{ fontSize: '13px', color: '#0f172a', fontWeight: 500 }}>{cmd.bien_quartier || '—'}</div>
+                              <div style={{ fontSize: '11.5px', color: '#64748b' }}>{cmd.bien_ville || ''}</div>
+                            </td>
+                            <td style={{ fontSize: '13px', color: '#0f172a', fontWeight: 500 }}>{cmd.client_name || '—'}</td>
+                            <td>
+                              <div style={{ fontWeight: 600, fontSize: '13px', color: '#0f172a' }}>{cmd.heure_prestation?.slice(0, 5) || '—'}</div>
+                              <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                                {cmd.creneau === 'matin' ? 'Matin' : 'Après-midi'}
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                <span
+                                  style={{
+                                    fontSize: '11px',
+                                    fontWeight: 600,
+                                    padding: '2px 7px',
+                                    borderRadius: '999px',
+                                    backgroundColor: cmd.nature_linge === 'sans_linge' ? '#f1f5f9' : '#ecfdf5',
+                                    color: cmd.nature_linge === 'sans_linge' ? '#475569' : '#047857',
+                                  }}
+                                >
+                                  {AIRBNB_LINGE_LABELS[cmd.nature_linge] || cmd.nature_linge}
+                                </span>
+                                {(Number(cmd.prix_options || 0) > 0 || (cmd.options && cmd.options.length > 0)) && (
+                                  <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#eff6ff', color: '#1d4ed8' }}>
+                                    Options
+                                  </span>
+                                )}
+                                {cmd.hors_delai_derogation && (
+                                  <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#fff7ed', color: '#c2410c' }}>
+                                    Hors délai
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td style={{ fontSize: '12.5px' }}>
+                              {cmd.intervenante_name ? (
+                                <div style={{ color: '#0f172a', fontWeight: 600 }}>
+                                  {cmd.intervenante_name}
+                                  {cmd.intervenante_2_name ? ` + ${cmd.intervenante_2_name}` : ''}
+                                </div>
+                              ) : (
+                                <span style={{ color: '#b45309', fontWeight: 600 }}>Non assignée</span>
+                              )}
+                              {cmd.runner_name && (
+                                <div style={{ fontSize: '11.5px', color: '#64748b' }}>Runner : {cmd.runner_name}</div>
+                              )}
+                            </td>
+                            <td>
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  fontSize: '11.5px',
+                                  fontWeight: 700,
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
+                                  backgroundColor: statutInfo.bg,
+                                  color: statutInfo.color,
+                                }}
+                              >
+                                {statutInfo.label}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', flexWrap: 'wrap' }}>
+                                {canAssignRow && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openAssignAirbnbModal(cmd)}
+                                    style={{
+                                      padding: '5px 10px',
+                                      borderRadius: '7px',
+                                      border: 'none',
+                                      backgroundColor: '#037265',
+                                      color: '#ffffff',
+                                      fontSize: '12px',
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                    }}
+                                  >
+                                    <UserPlus size={13} />
+                                    {cmd.intervenante ? 'Réassigner (IA)' : 'Assigner (IA)'}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadFichePdf(cmd)}
+                                  disabled={downloadingPdfId === cmd.id}
+                                  title="Télécharger Fiche Mission PDF"
+                                  style={{
+                                    padding: '5px 9px',
+                                    borderRadius: '7px',
+                                    border: '1px solid #cbd5e1',
+                                    backgroundColor: '#ffffff',
+                                    color: '#334155',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    cursor: downloadingPdfId === cmd.id ? 'wait' : 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                  }}
+                                >
+                                  <Download size={13} />
+                                  Fiche PDF
+                                </button>
+                                <Link
+                                  to={`/airbnb/commandes/${cmd.id}`}
+                                  style={{
+                                    padding: '5px 9px',
+                                    borderRadius: '7px',
+                                    border: '1px solid #037265',
+                                    backgroundColor: '#f0fdf4',
+                                    color: '#037265',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    textDecoration: 'none',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                  }}
+                                >
+                                  Ouvrir dossier
+                                </Link>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: '14px' }}>
+                  {airbnbDisplayedItems.map((cmd) => {
+                    const statutInfo = AIRBNB_STATUT_BADGES[cmd.statut] || { label: cmd.statut, bg: '#f1f5f9', color: '#334155' };
+                    const canAssignRow = canAssignAirbnb && !['cloturee', 'facturable', 'facturee', 'annulee'].includes(cmd.statut);
+                    return (
+                      <div
+                        key={cmd.id}
+                        style={{
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '12px',
+                          padding: '14px',
+                          backgroundColor: '#ffffff',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '10px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '14px', color: '#037265' }}>
+                              {cmd.bien_code || cmd.numero} {cmd.bien_nom ? `— ${cmd.bien_nom}` : ''}
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#64748b' }}>
+                              {cmd.numero} · {cmd.client_name || 'Client'}
+                            </div>
+                          </div>
+                          <span style={{ fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '999px', backgroundColor: statutInfo.bg, color: statutInfo.color }}>
+                            {statutInfo.label}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '12.5px', color: '#334155', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                          <div><strong>Date & Heure :</strong> {cmd.date_prestation} à {cmd.heure_prestation?.slice(0, 5)} ({cmd.creneau === 'matin' ? 'Matin' : 'Après-midi'})</div>
+                          <div><strong>Zone :</strong> {cmd.bien_quartier || '—'} {cmd.bien_ville ? `(${cmd.bien_ville})` : ''}</div>
+                          <div><strong>Intervenante(s) :</strong> {cmd.intervenante_name ? `${cmd.intervenante_name}${cmd.intervenante_2_name ? ` + ${cmd.intervenante_2_name}` : ''}` : 'Non assignée'}</div>
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#ecfdf5', color: '#047857' }}>
+                            {AIRBNB_LINGE_LABELS[cmd.nature_linge] || cmd.nature_linge}
+                          </span>
+                          {(Number(cmd.prix_options || 0) > 0 || (cmd.options && cmd.options.length > 0)) && (
+                            <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#eff6ff', color: '#1d4ed8' }}>
+                              Options
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', paddingTop: '6px', borderTop: '1px solid #f1f5f9' }}>
+                          {canAssignRow && (
+                            <button
+                              type="button"
+                              onClick={() => openAssignAirbnbModal(cmd)}
+                              style={{ padding: '6px 10px', borderRadius: '7px', border: 'none', backgroundColor: '#037265', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                            >
+                              {cmd.intervenante ? 'Réassigner (IA)' : 'Assigner (IA)'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadFichePdf(cmd)}
+                            disabled={downloadingPdfId === cmd.id}
+                            style={{ padding: '6px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', backgroundColor: '#fff', color: '#334155', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                          >
+                            Fiche PDF
+                          </button>
+                          <Link
+                            to={`/airbnb/commandes/${cmd.id}`}
+                            style={{ padding: '6px 10px', borderRadius: '7px', border: '1px solid #037265', backgroundColor: '#f0fdf4', color: '#037265', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}
+                          >
+                            Ouvrir dossier
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {viewMode === 'list' ? (
             <>
               <div
@@ -4257,7 +5005,7 @@ export default function Dashboard() {
               ))}
             </div>
           )}
-          {filtered.length === 0 && (
+          {filtered.length === 0 && !(typeFilter === 'airbnb' && canViewAirbnbTdb && airbnbDisplayedItems.length > 0) && (
             <div className="empty-state">
               <ClipboardCheck size={48} className="text-muted" />
               <p>Aucun besoin ne correspond à vos critères.</p>
@@ -8139,6 +8887,271 @@ export default function Dashboard() {
           </div>
         );
       })()}
+
+      {/* Modal Assigner Airbnb (IA Suggestions) */}
+      {assignModalCmd && (
+        <div
+          className="modal-overlay z-[120]"
+          onClick={() => !assignSubmitting && setAssignModalCmd(null)}
+        >
+          <div
+            className="modal-content max-w-[740px]"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              padding: 0,
+              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
+              overflow: 'hidden',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div style={{ padding: '18px 24px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: '#0f172a' }}>
+                  Assignation IA — {assignModalCmd.bien_code || assignModalCmd.numero}
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                  {assignModalCmd.date_prestation} à {assignModalCmd.heure_prestation?.slice(0, 5)} · {assignModalCmd.bien_quartier || assignModalCmd.bien_ville || 'Secteur'} · {assignModalCmd.client_name || ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !assignSubmitting && setAssignModalCmd(null)}
+                style={{ background: 'none', border: 'none', fontSize: '20px', color: '#64748b', cursor: 'pointer' }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{ padding: '20px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {assignModalCmd.bien_details?.typologie === 'villa_riad' && (
+                <div style={{ padding: '10px 14px', borderRadius: '10px', backgroundColor: '#fef3c7', border: '1px solid #fde68a', color: '#92400e', fontSize: '13px', fontWeight: 600 }}>
+                  Villa / Riad : 2 intervenantes distinctes sont obligatoires pour ce turnover.
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: assignModalCmd.bien_details?.typologie === 'villa_riad' ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
+                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginBottom: '4px' }}>
+                    Intervenante 1 (Principale) *
+                  </div>
+                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: assignIntervenante1 ? '#037265' : '#94a3b8' }}>
+                    {assignModalSuggestions.find((s) => s.id === assignIntervenante1)?.full_name ||
+                      (assignIntervenante1 === assignModalCmd.intervenante && assignModalCmd.intervenante_name) ||
+                      'Aucune sélectionnée'}
+                  </div>
+                </div>
+                {assignModalCmd.bien_details?.typologie === 'villa_riad' && (
+                  <div style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginBottom: '4px' }}>
+                      Intervenante 2 (Binôme obligatoire) *
+                    </div>
+                    <div style={{ fontSize: '13.5px', fontWeight: 700, color: assignIntervenante2 ? '#037265' : '#b45309' }}>
+                      {assignModalSuggestions.find((s) => s.id === assignIntervenante2)?.full_name ||
+                        (assignIntervenante2 === assignModalCmd.intervenante_2 && assignModalCmd.intervenante_2_name) ||
+                        'Sélectionnez une 2ème intervenante'}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {assignModalCmd.nature_linge !== 'sans_linge' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Runner / Chauffeur linge (optionnel — {AIRBNB_LINGE_LABELS[assignModalCmd.nature_linge] || assignModalCmd.nature_linge})
+                  </label>
+                  <select
+                    value={assignRunnerId ? String(assignRunnerId) : ''}
+                    onChange={(e) => setAssignRunnerId(e.target.value ? Number(e.target.value) : null)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                  >
+                    <option value="">Aucun runner assigné pour le moment</option>
+                    {airbnbRunners.map((r) => (
+                      <option key={r.id} value={String(r.id)}>
+                        {r.full_name || `${r.first_name} ${r.last_name}`.trim()} {r.phone ? `(${r.phone})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
+                  Suggestions classées ({assignModalSuggestions.length})
+                </div>
+                {assignModalLoading ? (
+                  <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
+                    Analyse de disponibilité, continuité et conflits en cours...
+                  </div>
+                ) : assignModalSuggestions.length === 0 ? (
+                  <div style={{ padding: '18px', textAlign: 'center', color: '#64748b', backgroundColor: '#f8fafc', borderRadius: '10px' }}>
+                    Aucune intervenante suggérée disponible.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {assignModalSuggestions.map((s) => {
+                      const isVilla = assignModalCmd.bien_details?.typologie === 'villa_riad';
+                      const isSel1 = assignIntervenante1 === s.id;
+                      const isSel2 = assignIntervenante2 === s.id;
+                      const hasConflict = !s.disponible || (s.conflits && s.conflits.length > 0);
+                      return (
+                        <div
+                          key={s.id}
+                          style={{
+                            border: isSel1 || isSel2 ? '2px solid #037265' : hasConflict ? '1px solid #fca5a5' : '1px solid #e2e8f0',
+                            backgroundColor: isSel1 || isSel2 ? '#f0fdf4' : hasConflict ? '#fef2f2' : '#ffffff',
+                            borderRadius: '10px',
+                            padding: '10px 14px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 700, fontSize: '13.5px', color: '#0f172a' }}>{s.full_name}</span>
+                              <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                                {[s.neighborhood, s.city].filter(Boolean).join(', ')}
+                              </span>
+                              <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#e2e8f0', color: '#1e293b' }}>
+                                Score {s.score}
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isSel1) {
+                                    setAssignIntervenante1(null);
+                                  } else {
+                                    if (assignIntervenante2 === s.id) setAssignIntervenante2(null);
+                                    setAssignIntervenante1(s.id);
+                                  }
+                                }}
+                                style={{
+                                  padding: '5px 10px',
+                                  borderRadius: '6px',
+                                  border: isSel1 ? 'none' : '1px solid #037265',
+                                  backgroundColor: isSel1 ? '#037265' : '#ffffff',
+                                  color: isSel1 ? '#ffffff' : '#037265',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {isSel1 ? '✓ Interv. 1' : isVilla ? 'Choisir Interv. 1' : 'Sélectionner'}
+                              </button>
+                              {isVilla && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isSel2) {
+                                      setAssignIntervenante2(null);
+                                    } else {
+                                      if (assignIntervenante1 === s.id) setAssignIntervenante1(null);
+                                      setAssignIntervenante2(s.id);
+                                    }
+                                  }}
+                                  style={{
+                                    padding: '5px 10px',
+                                    borderRadius: '6px',
+                                    border: isSel2 ? 'none' : '1px solid #0284c7',
+                                    backgroundColor: isSel2 ? '#0284c7' : '#ffffff',
+                                    color: isSel2 ? '#ffffff' : '#0284c7',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {isSel2 ? '✓ Interv. 2' : 'Choisir Interv. 2'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            {s.continuite_bien > 0 && (
+                              <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#15803d' }}>
+                                Continuité : {s.continuite_bien} passage{s.continuite_bien > 1 ? 's' : ''}
+                              </span>
+                            )}
+                            {s.same_quartier && (
+                              <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#ccfbf1', color: '#0f766e' }}>
+                                Même quartier
+                              </span>
+                            )}
+                            {!s.same_quartier && s.zone_recente && (
+                              <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#dbeafe', color: '#1d4ed8' }}>
+                                Zone récente
+                              </span>
+                            )}
+                            <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#f1f5f9', color: '#475569' }}>
+                              Charge du jour : {s.charge_jour}
+                            </span>
+                          </div>
+
+                          {hasConflict && (
+                            <div style={{ fontSize: '12px', fontWeight: 700, color: '#b91c1c', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <AlertTriangle size={14} />
+                              <span>
+                                Conflit détecté :
+                                {s.conflits?.length
+                                  ? s.conflits.map((cf) => ` ${cf.reference} à ${cf.heure?.slice(0, 5)}`).join(' ·')
+                                  : ' Créneau déjà occupé'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ padding: '14px 24px', borderTop: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setAssignModalCmd(null)}
+                disabled={assignSubmitting}
+                style={{ padding: '9px 18px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitAssignAirbnb}
+                disabled={
+                  assignSubmitting ||
+                  !assignIntervenante1 ||
+                  (assignModalCmd.bien_details?.typologie === 'villa_riad' &&
+                    (!assignIntervenante2 || assignIntervenante2 === assignIntervenante1))
+                }
+                style={{
+                  padding: '9px 20px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor:
+                    assignSubmitting ||
+                    !assignIntervenante1 ||
+                    (assignModalCmd.bien_details?.typologie === 'villa_riad' &&
+                      (!assignIntervenante2 || assignIntervenante2 === assignIntervenante1))
+                      ? '#94a3b8'
+                      : '#037265',
+                  color: '#ffffff',
+                  fontWeight: 600,
+                  cursor: assignSubmitting ? 'wait' : 'pointer',
+                }}
+              >
+                {assignSubmitting ? 'Assignation...' : "Confirmer l'assignation"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

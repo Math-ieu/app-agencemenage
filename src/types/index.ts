@@ -6,6 +6,11 @@ export interface User {
   role: string;
   full_name: string;
   is_superuser?: boolean;
+  phone?: string;
+  city?: string;
+  is_active?: boolean;
+  client?: number | null;
+  client_name?: string | null;
 }
 
 export interface Client {
@@ -30,6 +35,24 @@ export interface Client {
   avis_commercial?: string;
   avis_operationnel?: string;
   is_blacklisted?: boolean;
+  // Champs Airbnb / Conciergerie
+  trigramme?: string | null;
+  type_client_airbnb?: 'conciergerie' | 'particulier' | 'agence' | 'autre';
+  mode_paiement_airbnb?: 'passage' | 'mensuel';
+  date_demarrage_airbnb?: string | null;
+  probatoire_jusqu_au?: string | null;
+  probatoire_bascule_annulee?: boolean;
+  statut_airbnb?: 'actif' | 'suspendu';
+  eligible_conciergerie?: boolean;
+  derniere_verification_conciergerie?: string | null;
+  reclassement_preavis_envoye_le?: string | null;
+  contrat_signe_airbnb?: boolean;
+  contrat_signe_date_airbnb?: string | null;
+  contrat_signe_url_airbnb?: string;
+  is_airbnb?: boolean;
+  nb_biens_actifs_airbnb?: number;
+  sous_seuil_alerte?: boolean;
+  en_periode_probatoire?: boolean;
 }
 
 export interface Agent {
@@ -201,12 +224,25 @@ export interface SubscriptionPlanning {
 
 export interface AppNotification {
   id: number;
-  type: 'rappel_intervention' | 'info';
+  type:
+    | 'rappel_intervention'
+    | 'info'
+    | 'airbnb_commande'
+    | 'airbnb_tdb'
+    | 'airbnb_ecart_linge'
+    | 'airbnb_incident'
+    | 'airbnb_facture'
+    | 'airbnb_suspension'
+    | 'airbnb_tarif'
+    | 'airbnb_seuil';
   title: string;
   message: string;
   demande?: number | null;
   demande_service?: string;
   demande_client_name?: string;
+  commande_airbnb?: string | null;
+  target_user?: number | null;
+  lien_url?: string;
   is_read: boolean;
   target_roles: string[];
   created_at: string;

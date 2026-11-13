@@ -36,6 +36,9 @@ import {
   type User,
 } from "@/lib/user-schema";
 import { AvatarUploader } from "./AvatarUploader";
+import { getClients } from "@/api/client";
+import type { Client } from "@/types";
+import { useToastStore } from "@/store/toast";
 
 type Props = {
   open: boolean;
@@ -59,9 +62,53 @@ export function UserFormDialog({ open, onOpenChange, initial, onSubmit }: Props)
       phone: "",
       email: "",
       position: undefined as unknown as UserFormValues["position"],
+      client: null,
       avatarUrl: undefined,
     },
   });
+
+  const addToast = useToastStore((s) => s.addToast);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [loadingClients, setLoadingClients] = useState(false);
+  const watchedPosition = form.watch("position");
+
+  useEffect(() => {
+    if (!open || watchedPosition !== "Client Conciergerie") return;
+    let active = true;
+    setLoadingClients(true);
+    getClients()
+      .then((res) => {
+        if (!active) return;
+        const raw = res.data;
+        const list: Client[] = Array.isArray(raw) ? raw : raw?.results || [];
+        const sorted = [...list].sort((a, b) => {
+          const aAirbnb = a.type_client_airbnb || a.trigramme ? 0 : 1;
+          const bAirbnb = b.type_client_airbnb || b.trigramme ? 0 : 1;
+          if (aAirbnb !== bAirbnb) return aAirbnb - bAirbnb;
+          const aLabel = a.display_name || a.entity_name || a.full_name || `${a.first_name} ${a.last_name}`.trim();
+          const bLabel = b.display_name || b.entity_name || b.full_name || `${b.first_name} ${b.last_name}`.trim();
+          return aLabel.localeCompare(bLabel);
+        });
+        setClients(sorted);
+      })
+      .catch(() => {
+        if (active) addToast("Impossible de charger la liste des clients", "error");
+      })
+      .finally(() => {
+        if (active) setLoadingClients(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, watchedPosition, addToast]);
+
+  useEffect(() => {
+    if (open && watchedPosition && watchedPosition !== "Client Conciergerie") {
+      if (form.getValues("client") != null) {
+        form.setValue("client", null);
+      }
+    }
+  }, [open, watchedPosition, form]);
 
   useEffect(() => {
     if (open) {
@@ -76,6 +123,7 @@ export function UserFormDialog({ open, onOpenChange, initial, onSubmit }: Props)
               phone: initial.phone,
               email: initial.email,
               position: initial.position,
+              client: initial.client ?? null,
               avatarUrl: initial.avatarUrl,
             }
           : {
@@ -87,6 +135,7 @@ export function UserFormDialog({ open, onOpenChange, initial, onSubmit }: Props)
               phone: "",
               email: "",
               position: undefined as unknown as UserFormValues["position"],
+              client: null,
               avatarUrl: undefined,
             },
       );
@@ -250,6 +299,51 @@ export function UserFormDialog({ open, onOpenChange, initial, onSubmit }: Props)
                   </FormItem>
                 )}
               />
+              {watchedPosition === "Client Conciergerie" && (
+                <FormField
+                  control={form.control}
+                  name="client"
+                  render={({ field }) => (
+                    <FormItem className="sm:col-span-2">
+                      <FormLabel>Client / Conciergerie associé (optionnel)</FormLabel>
+                      <Select
+                        value={field.value ? String(field.value) : "__none__"}
+                        onValueChange={(v) => field.onChange(v === "__none__" ? null : Number(v))}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue
+                              placeholder={
+                                loadingClients
+                                  ? "Chargement des clients..."
+                                  : "Associer à un client Conciergerie / Airbnb"
+                              }
+                            />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="__none__">Aucun client lié</SelectItem>
+                          {clients.map((c) => {
+                            const label =
+                              c.display_name ||
+                              c.entity_name ||
+                              c.full_name ||
+                              `${c.first_name} ${c.last_name}`.trim();
+                            return (
+                              <SelectItem key={c.id} value={String(c.id)}>
+                                {label}
+                                {c.trigramme ? ` (${c.trigramme})` : ""}
+                                {c.type_client_airbnb === "conciergerie" ? " · Conciergerie" : ""}
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
               <FormField
                 control={form.control}
                 name="city"

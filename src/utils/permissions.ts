@@ -117,7 +117,28 @@ export type PermissionKey =
   | 'consulter_utilisateurs'
   | 'creer_utilisateurs'
   | 'parametres_globaux'
-  | 'activer_desactiver_utilisateurs';
+  | 'activer_desactiver_utilisateurs'
+  // Airbnb & Conciergerie
+  | 'airbnb_consulter'
+  | 'airbnb_gerer_clients_biens'
+  | 'airbnb_creer_commande'
+  | 'airbnb_forcer_prix'
+  | 'airbnb_assigner_mission'
+  | 'airbnb_superviser_linge'
+  | 'airbnb_gerer_facturation'
+  | 'airbnb_annuler_bascule'
+  | 'airbnb_gerer_parametres'
+  | 'airbnb_portail_conciergerie'
+  | 'tournees_runner'
+  | 'ramassage_linge'
+  | 'depot_linge'
+  | 'reception_laverie'
+  | 'recomptage_linge'
+  | 'figeage_montant_linge'
+  | 'espace_conciergerie'
+  | 'mes_calendriers'
+  | 'commander_turnover'
+  | 'mes_factures';
 
 /**
  * Backward-compatible UserAction type — now just an alias for PermissionKey
@@ -196,7 +217,11 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Paramètres - Mon profil
     "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
     // Paramètres - Utilisateurs & Rôles
-    "consulter_utilisateurs", "creer_utilisateurs", "parametres_globaux", "activer_desactiver_utilisateurs"
+    "consulter_utilisateurs", "creer_utilisateurs", "parametres_globaux", "activer_desactiver_utilisateurs",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande", "airbnb_forcer_prix",
+    "airbnb_assigner_mission", "airbnb_superviser_linge", "airbnb_gerer_facturation",
+    "airbnb_annuler_bascule", "airbnb_gerer_parametres", "airbnb_portail_conciergerie"
   ],
   "Moderateur": [
     // Tableau de bord
@@ -228,7 +253,10 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Paramètres - Mon profil
     "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
     // Paramètres - Utilisateurs & Rôles
-    "consulter_utilisateurs", "creer_utilisateurs", "parametres_globaux", "activer_desactiver_utilisateurs"
+    "consulter_utilisateurs", "creer_utilisateurs", "parametres_globaux", "activer_desactiver_utilisateurs",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande",
+    "airbnb_assigner_mission", "airbnb_superviser_linge", "airbnb_portail_conciergerie"
   ],
   "Responsable commercial": [
     // Tableau de bord
@@ -258,7 +286,10 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // SEO
     "rediger_blog",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande",
+    "airbnb_forcer_prix", "airbnb_annuler_bascule", "airbnb_portail_conciergerie"
   ],
   "commercial": [
     // Tableau de bord
@@ -284,7 +315,9 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Qualité
     "consulter_retours_qualite",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande", "airbnb_portail_conciergerie"
   ],
   "Responsable des Opérations": [
     // Tableau de bord
@@ -312,7 +345,9 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Qualité
     "consulter_retours_qualite", "generer_rapports_qualite",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_assigner_mission", "airbnb_superviser_linge"
   ],
   "Chargée des Opérations": [
     // Tableau de bord
@@ -334,29 +369,200 @@ export const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Qualité
     "consulter_retours_qualite",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_assigner_mission", "airbnb_superviser_linge"
   ],
   "Opérationnel": [
     "consulter_dashboard",
-    "consulter_demandes"
+    "consulter_demandes",
+    "airbnb_consulter"
+  ],
+  "Responsable Facturation": [
+    "consulter_clients",
+    "consulter_compte_client",
+    "consulter_factures",
+    "exporter_pdf_excel_facture",
+    "consulter_infos_profil",
+    "modifier_infos_profil",
+    "modifier_mot_de_passe",
+    "airbnb_consulter",
+    "airbnb_gerer_facturation"
   ],
   "Runner": [
     "tournees_runner",
     "ramassage_linge",
-    "depot_linge"
+    "depot_linge",
+    "consulter_infos_profil",
+    "modifier_infos_profil",
+    "modifier_mot_de_passe"
   ],
   "Responsable Linge": [
     "reception_laverie",
     "recomptage_linge",
-    "figeage_montant_linge"
+    "figeage_montant_linge",
+    "consulter_infos_profil",
+    "modifier_infos_profil",
+    "modifier_mot_de_passe"
   ],
   "Client Conciergerie": [
     "espace_conciergerie",
     "mes_calendriers",
     "commander_turnover",
-    "mes_factures"
+    "mes_factures",
+    "airbnb_portail_conciergerie"
   ]
 };
+
+export const normalizeRole = (userOrRole?: User | string | null): string => {
+  const raw = typeof userOrRole === 'string' ? userOrRole : (userOrRole?.role || '');
+  const r = raw.toLowerCase().trim();
+  if (!r) return '';
+  if (r === 'admin') return 'admin';
+  if (r === 'moderateur' || r === 'modérateur') return 'moderateur';
+  if (r === 'responsable commercial' || r === 'responsable_commercial' || r === 'resp. commercial') return 'responsable_commercial';
+  if (r === 'commercial') return 'commercial';
+  if (r === 'responsable des opérations' || r === 'responsable_operations' || r === 'responsable des operations' || r === 'resp. opérations') return 'responsable_operations';
+  if (r === 'chargée des opérations' || r === 'charge_operations' || r === 'chargee des operations' || r === 'chargée opérations') return 'charge_operations';
+  if (r === 'opérationnel' || r === 'operationnel') return 'operationnel';
+  if (r === 'responsable facturation' || r === 'responsable_facturation' || r === 'resp. facturation') return 'responsable_facturation';
+  if (r === 'runner' || r === 'runner / chauffeur livreur' || r === 'runner / chauffeur') return 'runner';
+  if (r === 'responsable linge' || r === 'responsable_linge' || r === 'responsable linge / blanchisserie' || r === 'resp. blanchisserie') return 'responsable_linge';
+  if (r === 'client conciergerie' || r === 'client_conciergerie') return 'client_conciergerie';
+  return r;
+};
+
+export const AIRBNB_ONLY_ROLES = [
+  'client_conciergerie',
+  'runner',
+  'responsable_linge',
+  'responsable_facturation',
+] as const;
+
+export const isAirbnbOnlyRole = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return (AIRBNB_ONLY_ROLES as readonly string[]).includes(role);
+};
+
+export const canAccessAirbnbBackoffice = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'commercial',
+    'responsable_operations',
+    'charge_operations',
+    'operationnel',
+    'responsable_facturation',
+  ].includes(role);
+};
+
+export const canManageAirbnbClientsBiens = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'moderateur', 'responsable_commercial', 'commercial'].includes(role);
+};
+
+export const canCreateCommandeAirbnb = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'moderateur', 'responsable_commercial', 'commercial', 'client_conciergerie'].includes(role);
+};
+
+export const canAccessAirbnbNouvelleCommande = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'moderateur', 'responsable_commercial', 'commercial'].includes(role);
+};
+
+export const canForcerPrixAirbnb = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'responsable_commercial'].includes(role);
+};
+
+export const canAssignerAirbnb = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'moderateur', 'responsable_operations', 'charge_operations'].includes(role);
+};
+
+export const canManageAirbnbFacturation = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'responsable_facturation'].includes(role);
+};
+
+export const canViewAirbnbFacturation = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'responsable_facturation', 'responsable_commercial', 'commercial', 'moderateur'].includes(role);
+};
+
+export const canAnnulerBasculeAirbnb = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'responsable_commercial'].includes(role);
+};
+
+export const canManageAirbnbSettings = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return role === 'admin';
+};
+
+export const canReadAirbnbSettings = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'commercial',
+    'responsable_operations',
+    'charge_operations',
+    'responsable_facturation',
+  ].includes(role);
+};
+
+export const canAccessConciergeriePortal = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return ['admin', 'moderateur', 'responsable_commercial', 'commercial', 'client_conciergerie'].includes(role);
+};
+
+export const canAccessRunnerLaverieSupervision = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'commercial',
+    'responsable_operations',
+    'charge_operations',
+    'responsable_facturation',
+  ].includes(role);
+};
+
+export const canAccessAirbnbPlanning = (user: User | null): boolean => {
+  const role = normalizeRole(user);
+  return [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'commercial',
+    'responsable_operations',
+    'charge_operations',
+    'operationnel',
+  ].includes(role);
+};
+
+export const AIRBNB_PERMISSIONS = {
+  canAccessAirbnbBackoffice,
+  canManageAirbnbClientsBiens,
+  canCreateCommandeAirbnb,
+  canAccessAirbnbNouvelleCommande,
+  canForcerPrixAirbnb,
+  canAssignerAirbnb,
+  canManageAirbnbFacturation,
+  canViewAirbnbFacturation,
+  canAnnulerBasculeAirbnb,
+  canManageAirbnbSettings,
+  canReadAirbnbSettings,
+  canAccessConciergeriePortal,
+  canAccessRunnerLaverieSupervision,
+  canAccessAirbnbPlanning,
+} as const;
 
 export const mapRoleToStorageKey = (role: string): string => {
   const r = role.toLowerCase().trim();
@@ -364,11 +570,12 @@ export const mapRoleToStorageKey = (role: string): string => {
   if (r === 'moderateur' || r === 'modérateur') return 'Moderateur';
   if (r === 'responsable commercial' || r === 'responsable_commercial') return 'Responsable commercial';
   if (r === 'commercial') return 'commercial';
-  if (r === 'responsable des opérations' || r === 'responsable_operations') return 'Responsable des Opérations';
-  if (r === 'chargée des opérations' || r === 'charge_operations') return 'Chargée des Opérations';
+  if (r === 'responsable des opérations' || r === 'responsable_operations' || r === 'responsable des operations') return 'Responsable des Opérations';
+  if (r === 'chargée des opérations' || r === 'charge_operations' || r === 'chargee des operations') return 'Chargée des Opérations';
   if (r === 'opérationnel' || r === 'operationnel') return 'Opérationnel';
-  if (r === 'runner' || r === 'runner / chauffeur livreur') return 'Runner';
-  if (r === 'responsable_linge' || r === 'responsable linge / blanchisserie' || r === 'responsable linge') return 'Responsable Linge';
+  if (r === 'responsable facturation' || r === 'responsable_facturation' || r === 'resp. facturation') return 'Responsable Facturation';
+  if (r === 'runner' || r === 'runner / chauffeur livreur' || r === 'runner / chauffeur') return 'Runner';
+  if (r === 'responsable_linge' || r === 'responsable linge / blanchisserie' || r === 'responsable linge' || r === 'resp. blanchisserie') return 'Responsable Linge';
   if (r === 'client_conciergerie' || r === 'client conciergerie') return 'Client Conciergerie';
 
   if (role === 'Admin') return 'Admin';
@@ -378,6 +585,7 @@ export const mapRoleToStorageKey = (role: string): string => {
   if (role === 'Responsable des Opérations') return 'Responsable des Opérations';
   if (role === 'Chargée des Opérations') return 'Chargée des Opérations';
   if (role === 'Opérationnel') return 'Opérationnel';
+  if (role === 'Responsable Facturation') return 'Responsable Facturation';
   if (role === 'Runner') return 'Runner';
   if (role === 'Responsable Linge') return 'Responsable Linge';
   if (role === 'Client Conciergerie') return 'Client Conciergerie';

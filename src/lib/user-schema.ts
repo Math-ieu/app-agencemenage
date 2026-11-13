@@ -13,6 +13,11 @@ export const USER_POSITIONS = [
   "commercial",
   "Responsable des Opérations",
   "Chargée des Opérations",
+  "Opérationnel",
+  "Responsable Facturation",
+  "Runner",
+  "Responsable Linge",
+  "Client Conciergerie",
 ] as const;
 export type UserPosition = (typeof USER_POSITIONS)[number];
 
@@ -25,6 +30,8 @@ export type User = {
   position: UserPosition;
   city: AgencyCity;
   status: UserStatus;
+  client?: number | null;
+  clientName?: string | null;
   avatarUrl?: string;
   password?: string;
 };
@@ -61,6 +68,7 @@ export const makeUserSchema = (isEdit: boolean) =>
     position: z.enum(USER_POSITIONS, {
       message: "Sélectionnez un poste",
     }),
+    client: z.number().int().positive().nullable().optional(),
     avatarUrl: z.string().optional(),
   });
 

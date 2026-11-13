@@ -1,798 +1,2883 @@
-import { useState, useEffect, type FormEvent } from 'react';
-import { 
-  getCommandesAirbnb, assignerCommandeAirbnb, cloturerCommandeAirbnb, 
-  extractResults 
-} from '../../api/airbnb';
-import { getAgents } from '../../api/client';
-import type { CommandeAirbnb } from '../../types/airbnb';
-import { 
-  X, UserCheck, 
-  Camera, PackageSearch, Shirt,
-  CheckCircle2, Clock, Truck, ShieldCheck,
-  ZoomIn, ExternalLink, ImageIcon
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import {
+  FileText,
+  Shirt,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Camera,
+  UserPlus,
+  Search,
+  RefreshCw,
+  Download,
+  DollarSign,
+  ShieldAlert,
+  PackageSearch,
+  Send,
+  Play,
+  RotateCcw,
+  Ban,
+  ArrowRight,
+  Lock,
+  History,
+  X,
+  Plus,
+  Receipt,
 } from 'lucide-react';
+import {
+  getCommandesAirbnb,
+  getCommandeAirbnb,
+  confirmerCommandeAirbnb,
+  confirmerPropositionIcal,
+  rejeterPropositionIcal,
+  annulerCommandeAirbnb,
+  reactiverCommandeAirbnb,
+  forcerPrixCommandeAirbnb,
+  remonterTdbCommande,
+  demarrerCommandeAirbnb,
+  assignerCommandeAirbnb,
+  getSuggestionsIntervenantes,
+  cloturerCommandeAirbnb,
+  validerRemiseEnEtat,
+  transmettreRemiseEnEtat,
+  accordRemiseEnEtat,
+  downloadFicheMissionPdf,
+  activerFacturationObservation,
+  notifierClientObservation,
+  createSignalementCommande,
+  validerSignalement,
+  transmettreSignalementClient,
+  accordClientSignalement,
+  arbitrerSignalement,
+  cloreSignalement,
+  createObjetTrouve,
+  mettreEnSecuriteObjetTrouve,
+  notifierClientObjetTrouve,
+  indiquerInstructionObjetTrouve,
+  restituerObjetTrouve,
+  getJournalAuditAirbnb,
+  extractResults,
+  resolveAirbnbMediaUrl,
+} from '../../api/airbnb';
+import { getUsers } from '../../api/client';
+import { useAuthStore } from '../../store/auth';
+import { useToastStore } from '../../store/toast';
+import type {
+  CommandeAirbnb,
+  FiletLinge,
+  ObservationLinge,
+  SignalementCommande,
+  ObjetTrouve,
+  JournalAuditAirbnb,
+  SuggestionIntervenante,
+  MotifSignalementCommande,
+} from '../../types/airbnb';
+import type { User } from '../../types';
 import { AirbnbPhotoUploader } from '../../components/airbnb/AirbnbPhotoUploader';
+import './AirbnbCore.css';
 import './DossierCommande.css';
 
-export default function DossierCommandeView() {
-  // Navigation subtabs: 'dossier' | 'moments' | 'laverie'
-  const [activeSubtab, setActiveSubtab] = useState<'dossier' | 'moments' | 'laverie'>('dossier');
+type DossierSubtab = 'dossier' | 'linge' | 'incidents' | 'audit';
 
-  const [commandes, setCommandes] = useState<CommandeAirbnb[]>([]);
-  const [search] = useState('');
-  const [statusFilter] = useState('');
-  
-  // Selected Commande for Detail Inspection
-  const [selectedCmd, setSelectedCmd] = useState<CommandeAirbnb | null>(null);
+const STATUT_BADGE_MAP: Record<string, { cls: string; label: string }> = {
+  proposition: { cls: 'saisie', label: 'Proposition iCal' },
+  brouillon: { cls: 'saisie', label: 'Brouillon' },
+  saisie: { cls: 'saisie', label: 'Saisie' },
+  confirmee: { cls: 'saisie', label: 'Confirmée' },
+  remontee_tdb: { cls: 'assignee', label: 'Remontée TDB' },
+  assignee: { cls: 'assignee', label: 'Assignée' },
+  en_cours: { cls: 'en_cours', label: 'En cours' },
+  suspendue: { cls: 'ecart_linge', label: 'Suspendue (incident)' },
+  cloturee: { cls: 'cloturee', label: 'Clôturée' },
+  ecart_linge: { cls: 'ecart_linge', label: 'Écart linge' },
+  facturable: { cls: 'cloturee', label: 'Facturable' },
+  facturee: { cls: 'cloturee', label: 'Facturée' },
+  annulee: { cls: 'annulee', label: 'Annulée' },
+};
 
-  // Intervenantes for Assignment
-  const [agentsList, setAgentsList] = useState<any[]>([]);
-  const [isAssignOpen, setIsAssignOpen] = useState(false);
-  const [assignIntervenante, setAssignIntervenante] = useState<number | ''>('');
-  const [assignIntervenante2, setAssignIntervenante2] = useState<number | ''>('');
-  const [assignRunner] = useState<number | ''>('');
-  const [assignLoading, setAssignLoading] = useState(false);
+const MOTIF_SIGNALEMENT_LABELS: Record<MotifSignalementCommande, string> = {
+  bien_sale: 'Bien anormalement sale (+60 DH/h)',
+  objet_oublie: 'Objet oublié par voyageur',
+  acces_impossible: 'Accès impossible',
+};
 
-  // Cloture Modal State
-  const [isClotureOpen, setIsClotureOpen] = useState(false);
-  const [photos, setPhotos] = useState<string[]>(['', '', '', '']);
-  const [clotureLoading, setClotureLoading] = useState(false);
-
-  // Lightbox Preview State
-  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
-  const [lightboxTitle, setLightboxTitle] = useState<string>('');
-
-  // Responsable Linge Arbitrage State (Page 09)
-  const [damagedFeeApplied, setDamagedFeeApplied] = useState(true);
-  const [damagedNote, setDamagedNote] = useState('1 grande serviette tachée d\'huile solaire non récupérable');
-
-  const fetchCommandes = async () => {
-    try {
-      const [cmdRes, agRes] = await Promise.all([
-        getCommandesAirbnb({ search, statut: statusFilter }),
-        getAgents()
-      ]);
-      const loadedCmds = extractResults<CommandeAirbnb>(cmdRes.data);
-      setCommandes(loadedCmds);
-      setAgentsList(extractResults<any>(agRes.data));
-
-      if (loadedCmds.length > 0 && !selectedCmd) {
-        setSelectedCmd(loadedCmds[0]);
-      }
-    } catch (err) {
-      console.error("Erreur chargement commandes :", err);
-    }
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  const e = err as {
+    response?: { data?: { detail?: string; error?: string; [k: string]: unknown } };
+    message?: string;
   };
+  const data = e?.response?.data;
+  if (data?.detail && typeof data.detail === 'string') return data.detail;
+  if (data?.error && typeof data.error === 'string') return data.error;
+  if (data && typeof data === 'object') {
+    const firstKey = Object.keys(data)[0];
+    if (firstKey) {
+      const val = data[firstKey];
+      if (Array.isArray(val) && val.length > 0) return String(val[0]);
+      if (typeof val === 'string') return val;
+    }
+  }
+  return e?.message || fallback;
+}
+
+export default function DossierCommandeView() {
+  const params = useParams<{ id?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const initialCmdId = searchParams.get('commandeId') || searchParams.get('id') || params.id || '';
+  const initialStatusFilter = searchParams.get('statut') || 'all';
+
+  const user = useAuthStore((s) => s.user);
+  const addToast = useToastStore((s) => s.addToast);
+  const role = (user?.role || '').toLowerCase();
+
+  // Role cloisonnement & capabilities (§2.1 / §2.2 / backend permissions)
+  const isResponsableLinge = role === 'responsable_linge';
+  const isRunner = role === 'runner';
+  const canReadPricing = !isResponsableLinge && !isRunner;
+  const canReadAddressAndCodes = !isResponsableLinge;
+  const canConfirmIcalOrCommande = ['admin', 'moderateur', 'responsable_commercial', 'commercial'].includes(role);
+  const canForcerPrix = ['admin', 'moderateur', 'responsable_commercial'].includes(role);
+  const canOpsExecute = [
+    'admin',
+    'moderateur',
+    'responsable_operations',
+    'charge_operations',
+    'operationnel',
+  ].includes(role);
+  const canAnnuler = [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'commercial',
+    'responsable_operations',
+    'charge_operations',
+  ].includes(role);
+  const canDerogerAnnulation = ['admin', 'responsable_commercial'].includes(role);
+  const canReactiver = [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'responsable_operations',
+    'charge_operations',
+    'responsable_facturation',
+  ].includes(role);
+  const canDownloadPdf = !isResponsableLinge && !isRunner;
+  const canActiverFacturationLinge = [
+    'admin',
+    'moderateur',
+    'responsable_linge',
+    'responsable_facturation',
+  ].includes(role);
+  const canNotifierClientCommercial = [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'commercial',
+  ].includes(role);
+  const canReadAudit = [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'responsable_facturation',
+    'responsable_operations',
+  ].includes(role);
+  const canSeeFacturation = [
+    'admin',
+    'moderateur',
+    'responsable_commercial',
+    'commercial',
+    'responsable_facturation',
+  ].includes(role);
+
+  const [activeSubtab, setActiveSubtab] = useState<DossierSubtab>('dossier');
+  const [commandes, setCommandes] = useState<CommandeAirbnb[]>([]);
+  const [selectedId, setSelectedId] = useState<string>(initialCmdId);
+  const [activeCmd, setActiveCmd] = useState<CommandeAirbnb | null>(null);
+  const [auditLogs, setAuditLogs] = useState<JournalAuditAirbnb[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  // List filters
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
+
+  // Assign Modal
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<SuggestionIntervenante[]>([]);
+  const [runners, setRunners] = useState<User[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [assignInterv1, setAssignInterv1] = useState<string>('');
+  const [assignInterv2, setAssignInterv2] = useState<string>('');
+  const [assignRunner, setAssignRunner] = useState<string>('');
+
+  // Cloture 4/4 Photos Modal / Form
+  const [cloturePhotos, setCloturePhotos] = useState<string[]>(['', '', '', '']);
+  const [clotureNotes, setClotureNotes] = useState('');
+  const [isClotureModalOpen, setIsClotureModalOpen] = useState(false);
+
+  // Forcer Prix Modal
+  const [isForcerPrixOpen, setIsForcerPrixOpen] = useState(false);
+  const [forcePrixMenage, setForcePrixMenage] = useState('');
+  const [forceSuppZone, setForceSuppZone] = useState('');
+  const [forcePrixMotif, setForcePrixMotif] = useState('');
+
+  // Annuler Commande Modal
+  const [isCancelOpen, setIsCancelOpen] = useState(false);
+  const [cancelMotif, setCancelMotif] = useState('');
+  const [cancelForcerHorsDelai, setCancelForcerHorsDelai] = useState(false);
+
+  // Signalement Modal
+  const [isSignalementModalOpen, setIsSignalementModalOpen] = useState(false);
+  const [sigMotif, setSigMotif] = useState<MotifSignalementCommande>('bien_sale');
+  const [sigDescription, setSigDescription] = useState('');
+  const [sigPhoto1, setSigPhoto1] = useState('');
+  const [sigPhoto2, setSigPhoto2] = useState('');
+
+  // Remise en etat / Accord preuve modal
+  const [accordTarget, setAccordTarget] = useState<
+    | { kind: 'remise'; commandeId: string }
+    | { kind: 'signalement'; signalementId: string }
+    | null
+  >(null);
+  const [accordDecision, setAccordDecision] = useState<'accepte' | 'refuse'>('accepte');
+  const [accordPreuveText, setAccordPreuveText] = useState('');
+  const [accordPreuveUrl, setAccordPreuveUrl] = useState('');
+  const [accordHeures, setAccordHeures] = useState('2');
+
+  // Valider remise en etat modal (Ops)
+  const [isValiderRemiseOpen, setIsValiderRemiseOpen] = useState(false);
+  const [remiseHeures, setRemiseHeures] = useState('2');
+
+  // Arbitrer / Clore signalement modal (Ops)
+  const [arbitrageSig, setArbitrageSig] = useState<SignalementCommande | null>(null);
+  const [arbitrageDecision, setArbitrageDecision] = useState<
+    'reprendre' | 'reprogrammer' | 'annuler' | 'aucune'
+  >('reprendre');
+  const [arbitrageNote, setArbitrageNote] = useState('');
+
+  // Objet Trouvé Create Modal
+  const [isObjetModalOpen, setIsObjetModalOpen] = useState(false);
+  const [objDesc, setObjDesc] = useState('');
+  const [objLieu, setObjLieu] = useState('');
+  const [objPhotoDecouverte, setObjPhotoDecouverte] = useState('');
+
+  // Objet Trouvé Action Modal (sécurité / instruction / restitution)
+  const [objetAction, setObjetAction] = useState<
+    | { kind: 'securite'; obj: ObjetTrouve }
+    | { kind: 'instruction'; obj: ObjetTrouve }
+    | { kind: 'restituer'; obj: ObjetTrouve }
+    | null
+  >(null);
+  const [objActionPhoto, setObjActionPhoto] = useState('');
+  const [objActionText, setObjActionText] = useState('');
+
+  // Lightbox
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
+  const loadCommandesList = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const res = await getCommandesAirbnb({ page_size: 100 });
+      const list = extractResults<CommandeAirbnb>(res.data);
+      setCommandes(list);
+      setSelectedId((prev) => {
+        if (prev && list.some((c) => c.id === prev)) return prev;
+        if (initialCmdId && list.some((c) => c.id === initialCmdId)) return initialCmdId;
+        return list[0]?.id || '';
+      });
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors du chargement des commandes Airbnb.'), 'error');
+    } finally {
+      setLoadingList(false);
+    }
+  }, [addToast, initialCmdId]);
+
+  const loadCommandeDetail = useCallback(
+    async (id: string) => {
+      if (!id) {
+        setActiveCmd(null);
+        setAuditLogs([]);
+        return;
+      }
+      setLoadingDetail(true);
+      try {
+        const [cmdRes, auditRes] = await Promise.all([
+          getCommandeAirbnb(id),
+          canReadAudit
+            ? getJournalAuditAirbnb({ entite_id: id }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        const detail = cmdRes.data;
+        setActiveCmd(detail);
+        if (auditRes?.data) {
+          setAuditLogs(extractResults<JournalAuditAirbnb>(auditRes.data));
+        } else {
+          setAuditLogs([]);
+        }
+        const existingPhotos = detail.photos_cloture || [];
+        const targetCount = Math.max(4, detail.bien_details?.photos_attendues?.length || 4);
+        const slots = Array.from({ length: targetCount }, (_, i) => existingPhotos[i] || '');
+        setCloturePhotos(slots);
+        setClotureNotes(detail.rapport_notes || '');
+      } catch (err) {
+        addToast(getApiErrorMessage(err, 'Impossible de charger le dossier de commande.'), 'error');
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [addToast, canReadAudit]
+  );
 
   useEffect(() => {
-    fetchCommandes();
-  }, [search, statusFilter]);
+    loadCommandesList();
+  }, [loadCommandesList]);
 
-  const handleAssign = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedCmd || !assignIntervenante) return;
+  useEffect(() => {
+    if (selectedId) {
+      loadCommandeDetail(selectedId);
+    }
+  }, [selectedId, loadCommandeDetail]);
 
-    setAssignLoading(true);
+  const handleSelectCommande = (id: string) => {
+    setSelectedId(id);
+    const next = new URLSearchParams(searchParams);
+    next.set('commandeId', id);
+    setSearchParams(next, { replace: true });
+  };
+
+  const refreshActiveDossier = async () => {
+    if (!activeCmd) return;
+    await Promise.all([loadCommandeDetail(activeCmd.id), loadCommandesList()]);
+  };
+
+  const filteredCommandes = useMemo(() => {
+    const q = search.toLowerCase().trim();
+    return commandes.filter((c) => {
+      const matchSearch =
+        !q ||
+        c.numero.toLowerCase().includes(q) ||
+        (c.bien_code && c.bien_code.toLowerCase().includes(q)) ||
+        (c.bien_nom && c.bien_nom.toLowerCase().includes(q)) ||
+        (c.client_name && c.client_name.toLowerCase().includes(q));
+      const matchStatus = statusFilter === 'all' || c.statut === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [commandes, search, statusFilter]);
+
+  const runSimpleAction = async (
+    fn: () => Promise<unknown>,
+    successMsg: string,
+    fallbackErr: string
+  ) => {
+    setActionBusy(true);
     try {
-      await assignerCommandeAirbnb(selectedCmd.id, {
-        intervenante_id: Number(assignIntervenante),
-        intervenante_2_id: assignIntervenante2 ? Number(assignIntervenante2) : undefined,
-        runner_id: assignRunner ? Number(assignRunner) : undefined,
-      });
-      setIsAssignOpen(false);
-      fetchCommandes();
-      setSelectedCmd({
-        ...selectedCmd,
-        statut: 'assignee',
-        intervenante: Number(assignIntervenante),
-        intervenante_2: assignIntervenante2 ? Number(assignIntervenante2) : undefined,
-      });
-    } catch (err: any) {
-      alert(err.response?.data?.error || "Erreur lors de l'assignation");
+      await fn();
+      addToast(successMsg, 'success');
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, fallbackErr), 'error');
     } finally {
-      setAssignLoading(false);
+      setActionBusy(false);
     }
   };
 
-  const handleCloture = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedCmd) return;
+  const handleDownloadPdf = async () => {
+    if (!activeCmd) return;
+    setActionBusy(true);
+    try {
+      const res = await downloadFicheMissionPdf(activeCmd.id);
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `fiche-mission-${activeCmd.numero}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      addToast(`Fiche mission ${activeCmd.numero} téléchargée.`, 'success');
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors du téléchargement du PDF.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
-    const validPhotos = photos.filter(p => p.trim() !== '');
-    if (validPhotos.length < 4) {
-      alert("4 photos sont obligatoires pour valider la clôture (Salon, Chambre, SDB, Cuisine).");
+  const handleOpenAssignModal = async () => {
+    if (!activeCmd) return;
+    setIsAssignModalOpen(true);
+    setAssignInterv1(activeCmd.intervenante ? String(activeCmd.intervenante) : '');
+    setAssignInterv2(activeCmd.intervenante_2 ? String(activeCmd.intervenante_2) : '');
+    setAssignRunner(activeCmd.runner ? String(activeCmd.runner) : '');
+    setLoadingSuggestions(true);
+    try {
+      const [sugRes, runnersRes] = await Promise.all([
+        getSuggestionsIntervenantes({ commande_id: activeCmd.id }),
+        getUsers({ role: 'runner' }).catch(() => ({ data: [] })),
+      ]);
+      const sugs = sugRes.data?.suggestions || extractResults<SuggestionIntervenante>(sugRes.data);
+      setSuggestions(sugs);
+      const runList = extractResults<User>(runnersRes.data);
+      setRunners(runList.filter((u) => (u.role || '').toLowerCase() === 'runner'));
+    } catch (err) {
+      addToast(
+        getApiErrorMessage(err, 'Impossible de charger les suggestions d’intervenantes.'),
+        'error'
+      );
+    } finally {
+      setLoadingSuggestions(false);
+    }
+  };
+
+  const isVilla = activeCmd?.bien_details?.typologie === 'villa_riad';
+
+  const handleConfirmAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCmd) return;
+    if (!assignInterv1) {
+      addToast('Veuillez sélectionner une intervenante principale.', 'error');
+      return;
+    }
+    if (isVilla && !assignInterv2) {
+      addToast('Villa / Riad : une 2e intervenante est obligatoire.', 'error');
+      return;
+    }
+    if (isVilla && assignInterv1 === assignInterv2) {
+      addToast('Veuillez choisir deux intervenantes distinctes pour une Villa / Riad.', 'error');
       return;
     }
 
-    setClotureLoading(true);
+    setActionBusy(true);
     try {
-      await cloturerCommandeAirbnb(selectedCmd.id, { photos: validPhotos });
-      setIsClotureOpen(false);
-      fetchCommandes();
-      setSelectedCmd({
-        ...selectedCmd,
-        statut: 'cloturee',
-        photos_cloture: validPhotos,
+      await assignerCommandeAirbnb(activeCmd.id, {
+        intervenante_id: Number(assignInterv1),
+        intervenante_2_id: isVilla && assignInterv2 ? Number(assignInterv2) : null,
+        runner_id: assignRunner ? Number(assignRunner) : null,
       });
-    } catch (err: any) {
-      alert(err.response?.data?.error || "Erreur lors de la clôture");
+      addToast('Équipe assignée avec succès.', 'success');
+      setIsAssignModalOpen(false);
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors de l’assignation de l’équipe.'), 'error');
     } finally {
-      setClotureLoading(false);
+      setActionBusy(false);
     }
   };
 
-  const activeCmd = selectedCmd || commandes[0];
+  const uploadedClotureCount = cloturePhotos.filter((p) => p.trim().length > 0).length;
+
+  const handleClotureSubmit = async () => {
+    if (!activeCmd) return;
+    const validPhotos = cloturePhotos.filter((p) => p.trim().length > 0);
+    if (validPhotos.length < 4) {
+      addToast('Les 4 photos de clôture obligatoires doivent être fournies.', 'error');
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await cloturerCommandeAirbnb(activeCmd.id, {
+        photos: validPhotos,
+        rapport_notes: clotureNotes.trim(),
+      });
+      addToast(`Commande ${activeCmd.numero} clôturée.`, 'success');
+      setIsClotureModalOpen(false);
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors de la clôture de la mission.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleForcerPrixSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCmd) return;
+    if (!forcePrixMenage || !forcePrixMotif.trim()) {
+      addToast('Le prix ménage et le motif écrit sont obligatoires.', 'error');
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const payload: { prix_menage: number; supplement_zone?: number | null; motif: string } = {
+        prix_menage: Number(forcePrixMenage),
+        motif: forcePrixMotif.trim(),
+      };
+      if (forceSuppZone !== '') {
+        payload.supplement_zone = Number(forceSuppZone);
+      }
+      await forcerPrixCommandeAirbnb(activeCmd.id, payload);
+      addToast('Prix forcé avec succès et consigné au journal d’audit.', 'success');
+      setIsForcerPrixOpen(false);
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors du forçage du prix.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleAnnulerSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCmd || !cancelMotif.trim()) {
+      addToast('Veuillez saisir un motif d’annulation.', 'error');
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await annulerCommandeAirbnb(activeCmd.id, {
+        motif: cancelMotif.trim(),
+        forcer_hors_delai: canDerogerAnnulation ? cancelForcerHorsDelai : false,
+      });
+      addToast(`Commande ${activeCmd.numero} annulée.`, 'info');
+      setIsCancelOpen(false);
+      setCancelMotif('');
+      setCancelForcerHorsDelai(false);
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Impossible d’annuler cette commande.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCreateSignalement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCmd || !sigDescription.trim()) {
+      addToast('Veuillez décrire le signalement.', 'error');
+      return;
+    }
+    const photos = [sigPhoto1, sigPhoto2].filter((u) => u.trim().length > 0);
+    setActionBusy(true);
+    try {
+      await createSignalementCommande({
+        commande: activeCmd.id,
+        motif: sigMotif,
+        description: sigDescription.trim(),
+        photos,
+      });
+      addToast('Signalement enregistré et horodaté.', 'success');
+      setIsSignalementModalOpen(false);
+      setSigDescription('');
+      setSigPhoto1('');
+      setSigPhoto2('');
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors de la création du signalement.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSubmitValiderRemise = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCmd) return;
+    setActionBusy(true);
+    try {
+      await validerRemiseEnEtat(activeCmd.id, {
+        heures: Number(remiseHeures) || 1,
+      });
+      addToast('Remise en état validée par les opérations (60 DH/h).', 'success');
+      setIsValiderRemiseOpen(false);
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(
+        getApiErrorMessage(err, 'Erreur lors de la validation de la remise en état.'),
+        'error'
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSubmitAccordClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accordTarget) return;
+    const preuve = accordPreuveUrl.trim() || accordPreuveText.trim();
+    if (!preuve) {
+      addToast('Une preuve écrite (texte ou capture WhatsApp/email) est obligatoire.', 'error');
+      return;
+    }
+    const heuresNum = Number(accordHeures) || 1;
+    setActionBusy(true);
+    try {
+      if (accordTarget.kind === 'remise') {
+        await accordRemiseEnEtat(accordTarget.commandeId, {
+          decision: accordDecision === 'accepte' ? 'accepte' : 'refusee',
+          accord_preuve: preuve,
+          montant: accordDecision === 'accepte' ? heuresNum * 60 : 0,
+        });
+        addToast(
+          accordDecision === 'accepte'
+            ? 'Accord écrit enregistré : supplément remise en état ajouté.'
+            : 'Refus client enregistré : intervention sans supplément.',
+          'success'
+        );
+      } else {
+        await accordClientSignalement(accordTarget.signalementId, {
+          accord_client: accordDecision,
+          accord_preuve: preuve,
+          montant: accordDecision === 'accepte' ? heuresNum * 60 : 0,
+        });
+        addToast('Réponse client enregistrée sur le signalement.', 'success');
+      }
+      setAccordTarget(null);
+      setAccordPreuveText('');
+      setAccordPreuveUrl('');
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Impossible d’enregistrer l’accord client.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSubmitArbitrage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!arbitrageSig) return;
+    setActionBusy(true);
+    try {
+      const decisionCmd = arbitrageDecision === 'aucune' ? undefined : arbitrageDecision;
+      if (arbitrageSig.statut === 'ouvert' || arbitrageSig.statut === 'validee_ops') {
+        await arbitrerSignalement(arbitrageSig.id, {
+          commentaire: arbitrageNote.trim(),
+          decision_commande: decisionCmd,
+        });
+      }
+      await cloreSignalement(arbitrageSig.id, {
+        decision_commande: decisionCmd,
+      });
+      addToast('Signalement arbitré et clos.', 'success');
+      setArbitrageSig(null);
+      setArbitrageNote('');
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors de l’arbitrage du signalement.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCreateObjetTrouve = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCmd || !objDesc.trim()) {
+      addToast('Description de l’objet oublié requise.', 'error');
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await createObjetTrouve({
+        commande: activeCmd.id,
+        bien: activeCmd.bien,
+        description: objDesc.trim(),
+        piece: objLieu.trim(),
+        photo_url: objPhotoDecouverte || undefined,
+      });
+      addToast('Objet trouvé enregistré au registre.', 'success');
+      setIsObjetModalOpen(false);
+      setObjDesc('');
+      setObjLieu('');
+      setObjPhotoDecouverte('');
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(
+        getApiErrorMessage(err, 'Erreur lors de la déclaration de l’objet trouvé.'),
+        'error'
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSubmitObjetAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!objetAction) return;
+    setActionBusy(true);
+    try {
+      if (objetAction.kind === 'securite') {
+        if (!objActionPhoto.trim()) {
+          addToast('Photo de mise en sécurité obligatoire.', 'error');
+          setActionBusy(false);
+          return;
+        }
+        await mettreEnSecuriteObjetTrouve(objetAction.obj.id, {
+          photo_mise_en_securite: objActionPhoto.trim(),
+        });
+        addToast('Objet mis en sécurité au bureau avec photo.', 'success');
+      } else if (objetAction.kind === 'instruction') {
+        if (!objActionText.trim()) {
+          addToast('Veuillez saisir l’instruction du client.', 'error');
+          setActionBusy(false);
+          return;
+        }
+        await indiquerInstructionObjetTrouve(objetAction.obj.id, {
+          instruction_client: objActionText.trim(),
+        });
+        addToast('Instruction client enregistrée.', 'success');
+      } else {
+        if (!objActionText.trim()) {
+          addToast('Veuillez préciser à qui l’objet a été remis.', 'error');
+          setActionBusy(false);
+          return;
+        }
+        await restituerObjetTrouve(objetAction.obj.id, { remis_a: objActionText.trim() });
+        addToast('Objet restitué et dossier clos.', 'success');
+      }
+      setObjetAction(null);
+      setObjActionPhoto('');
+      setObjActionText('');
+      await refreshActiveDossier();
+    } catch (err) {
+      addToast(getApiErrorMessage(err, 'Erreur lors de la mise à jour de l’objet trouvé.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const renderLimitingArticle = (filet: FiletLinge) => {
+    if (filet.details_articles?.article_limitant) {
+      return filet.details_articles.article_limitant;
+    }
+    const counts = filet.comptage_laverie && Object.keys(filet.comptage_laverie).length > 0
+      ? filet.comptage_laverie
+      : filet.comptage_runner;
+    if (!counts) return null;
+
+    const req: Record<string, { label: string; perSet: number }> = {
+      housses_couette: { label: 'Housse de couette', perSet: 1 },
+      draps_plats: { label: 'Drap plat', perSet: 1 },
+      taies: { label: "Taie d'oreiller", perSet: 2 },
+      grandes_serviettes: { label: 'Grande serviette', perSet: 2 },
+      petites_serviettes: { label: 'Petite serviette', perSet: 2 },
+    };
+    let minRatio = Infinity;
+    let limitingLabel = '';
+    Object.entries(req).forEach(([k, info]) => {
+      const qty = counts[k] || 0;
+      const ratio = Math.floor(qty / info.perSet);
+      if (ratio < minRatio) {
+        minRatio = ratio;
+        limitingLabel = `${info.label} (${qty}/${info.perSet})`;
+      }
+    });
+    return limitingLabel || null;
+  };
+
+  const filetsRamasses = activeCmd?.filets_ramasses || [];
+  const filetsDeposes = activeCmd?.filets_deposes || [];
+  const signalements = activeCmd?.signalements || [];
+  const objetsTrouves = activeCmd?.objets_trouves || [];
+
+  const statusInfo = activeCmd
+    ? STATUT_BADGE_MAP[activeCmd.statut] || { cls: 'saisie', label: activeCmd.statut }
+    : null;
+
+  const photoLabels =
+    activeCmd?.bien_details?.photos_attendues && activeCmd.bien_details.photos_attendues.length >= 4
+      ? activeCmd.bien_details.photos_attendues
+      : ['Salon', 'Cuisine', 'Salle de bain', 'Chambre principale'];
 
   return (
     <div className="dc-container">
-      {/* Subtabs Bar */}
-      <div className="dc-subtabs-nav">
-        <button 
-          className={`dc-subtab-btn ${activeSubtab === 'dossier' ? 'active' : ''}`}
-          onClick={() => setActiveSubtab('dossier')}
-        >
-          <PackageSearch size={16} />
-          <span>Dossier Commande (6 Blocs)</span>
-        </button>
+      {/* Toolbar: Search, Status Filter & Commande Selector */}
+      <div className="dc-toolbar">
+        <div className="dc-toolbar-left" style={{ flex: 1 }}>
+          <div className="dc-search-wrapper" style={{ minWidth: 220 }}>
+            <Search size={15} className="dc-search-icon" />
+            <input
+              type="text"
+              className="dc-search-input"
+              placeholder="N°, code bien (GBE001), client..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
 
-        <button 
-          className={`dc-subtab-btn ${activeSubtab === 'moments' ? 'active' : ''}`}
-          onClick={() => setActiveSubtab('moments')}
-        >
-          <Truck size={16} />
-          <span>Les 2 moments du runner</span>
-        </button>
+          <select
+            className="dc-filter-select"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">Tous statuts</option>
+            {Object.entries(STATUT_BADGE_MAP).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </select>
 
-        <button 
-          className={`dc-subtab-btn ${activeSubtab === 'laverie' ? 'active' : ''}`}
-          onClick={() => setActiveSubtab('laverie')}
+          <select
+            className="dc-filter-select"
+            style={{ minWidth: 280, fontWeight: 700 }}
+            value={activeCmd?.id || selectedId}
+            onChange={(e) => handleSelectCommande(e.target.value)}
+            disabled={loadingList || filteredCommandes.length === 0}
+          >
+            {filteredCommandes.length === 0 ? (
+              <option value="">Aucune commande trouvée</option>
+            ) : (
+              filteredCommandes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.numero} · {c.bien_code || 'Bien'} · {c.date_prestation} ({c.statut})
+                </option>
+              ))
+            )}
+          </select>
+        </div>
+
+        <button
+          className="dc-btn"
+          onClick={() => refreshActiveDossier()}
+          disabled={loadingDetail || loadingList}
+          title="Actualiser"
         >
-          <Shirt size={16} />
-          <span>Écran responsable linge</span>
+          <RefreshCw size={15} className={loadingDetail ? 'animate-spin' : ''} />
+          Actualiser
         </button>
       </div>
 
-      {/* ========================================================================= */}
-      {/* SOUS-ONGLET 1 : DOSSIER COMMANDE 6 BLOCS CONSOLE (Page 07)                */}
-      {/* ========================================================================= */}
-      {activeSubtab === 'dossier' && (
-        <div className="dc-dossier-layout">
-          {/* Colonne Gauche : Sélecteur Commande + 6 Blocs */}
-          <div className="dc-dossier-card">
-            {/* Header Commande Active */}
-            <div className="dc-dossier-header">
-              <div>
-                <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#ccfbf1' }}>
-                  Dossier Turnover Unique
-                </div>
-                <h2 style={{ fontSize: '1.3rem', fontWeight: 800, margin: '0.2rem 0', color: '#ffffff' }}>
-                  {activeCmd ? `${activeCmd.numero} · ${activeCmd.bien_code || 'GBE001'}` : 'Aucune commande'}
-                </h2>
-                <div style={{ fontSize: '0.8rem', color: '#ccfbf1' }}>
-                  Date : {activeCmd?.date_prestation} · Créneau : {activeCmd?.heure_prestation} ({activeCmd?.creneau})
-                </div>
-              </div>
+      {/* Subtabs */}
+      <nav className="dc-subtabs-nav" aria-label="Onglets du dossier commande">
+        <button
+          className={`dc-subtab-btn ${activeSubtab === 'dossier' ? 'active' : ''}`}
+          onClick={() => setActiveSubtab('dossier')}
+        >
+          <FileText size={15} />
+          Dossier 360°
+        </button>
+        <button
+          className={`dc-subtab-btn ${activeSubtab === 'linge' ? 'active' : ''}`}
+          onClick={() => setActiveSubtab('linge')}
+        >
+          <Shirt size={15} />
+          Chaîne du Linge ({filetsRamasses.length + filetsDeposes.length})
+        </button>
+        <button
+          className={`dc-subtab-btn ${activeSubtab === 'incidents' ? 'active' : ''}`}
+          onClick={() => setActiveSubtab('incidents')}
+        >
+          <ShieldAlert size={15} />
+          Signalements, Remise en état &amp; Objets ({signalements.length + objetsTrouves.length})
+        </button>
+        {canReadAudit && (
+          <button
+            className={`dc-subtab-btn ${activeSubtab === 'audit' ? 'active' : ''}`}
+            onClick={() => setActiveSubtab('audit')}
+          >
+            <History size={15} />
+            Journal d’Audit ({auditLogs.length})
+          </button>
+        )}
+      </nav>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <select
-                  value={activeCmd?.id || ''}
-                  onChange={(e) => {
-                    const found = commandes.find(c => c.id === e.target.value);
-                    if (found) setSelectedCmd(found);
-                  }}
-                  className="dc-filter-select"
-                  style={{ background: '#ffffff', color: '#00473E', fontWeight: 700 }}
-                >
-                  {commandes.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.numero} — {c.bien_code} ({c.date_prestation})
-                    </option>
-                  ))}
-                </select>
-              </div>
+      {!activeCmd ? (
+        <div className="dc-info-card" style={{ textAlign: 'center', padding: '3rem' }}>
+          {loadingList
+            ? 'Chargement des dossiers de commande...'
+            : 'Sélectionnez une commande dans la liste ci-dessus ou créez une nouvelle commande.'}
+        </div>
+      ) : (
+        <>
+          {/* Header Banner & Action Bar */}
+          <div className="dc-action-bar">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+                marginRight: 'auto',
+              }}
+            >
+              <span className="cb-code-badge">{activeCmd.numero}</span>
+              <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>
+                {activeCmd.bien_code} — {activeCmd.bien_nom}
+              </strong>
+              <span style={{ fontSize: '0.84rem', color: '#475569' }}>
+                {activeCmd.date_prestation} à {activeCmd.heure_prestation?.slice(0, 5)}
+              </span>
+              {statusInfo && (
+                <span className={`dc-status-badge ${statusInfo.cls}`}>{statusInfo.label}</span>
+              )}
+              {isVilla && <span className="cb-pill amber">Villa / Riad (2 intervenantes)</span>}
             </div>
 
-            {/* Corps : Les 6 Blocs Chronologiques */}
-            <div className="dc-dossier-body">
-              {/* BLOC 1 : Commande Créée */}
-              <div className="dc-bloc-item done">
-                <div className="dc-bloc-head">
-                  <div className="dc-bloc-title">
-                    <CheckCircle2 size={16} color="#10b981" />
-                    <span>1. Commande créée</span>
-                  </div>
-                  <span className="dc-bloc-actor">Commercial · Kawtar</span>
-                </div>
-                <div className="dc-bloc-desc">
-                  Saisie via le portail conciergerie ou backoffice. Logement <strong>{activeCmd?.bien_code}</strong>. 
-                  Options réassort : {activeCmd?.options?.length || 0} pack(s).
-                </div>
-              </div>
+            {activeCmd.statut === 'proposition' && canConfirmIcalOrCommande && (
+              <>
+                <button
+                  className="dc-btn primary"
+                  disabled={actionBusy}
+                  onClick={() =>
+                    runSimpleAction(
+                      () => confirmerPropositionIcal(activeCmd.id),
+                      'Proposition iCal confirmée.',
+                      'Impossible de confirmer la proposition iCal.'
+                    )
+                  }
+                >
+                  <CheckCircle2 size={15} /> Confirmer proposition iCal
+                </button>
+                <button
+                  className="dc-btn danger"
+                  disabled={actionBusy}
+                  onClick={() =>
+                    runSimpleAction(
+                      () => rejeterPropositionIcal(activeCmd.id),
+                      'Proposition iCal rejetée.',
+                      'Erreur lors du rejet de la proposition.'
+                    )
+                  }
+                >
+                  <XCircle size={15} /> Rejeter
+                </button>
+              </>
+            )}
 
-              {/* BLOC 2 : Dépôt Filet Propre */}
-              <div className="dc-bloc-item done">
-                <div className="dc-bloc-head">
-                  <div className="dc-bloc-title">
-                    <CheckCircle2 size={16} color="#10b981" />
-                    <span>2. Dépôt du filet propre</span>
-                  </div>
-                  <span className="dc-bloc-actor">Runner · Youssef</span>
-                </div>
-                <div className="dc-bloc-desc">
-                  Filet propre <strong>SAC-{activeCmd?.bien_code || 'GBE001'}-01</strong> déposé sur place. 
-                  <em>(Non facturé sur cette commande — rattaché à la commande d'origine).</em>
-                </div>
-              </div>
+            {activeCmd.statut === 'brouillon' && canConfirmIcalOrCommande && (
+              <button
+                className="dc-btn primary"
+                disabled={actionBusy}
+                onClick={() =>
+                  runSimpleAction(
+                    () => confirmerCommandeAirbnb(activeCmd.id),
+                    'Commande confirmée.',
+                    'Impossible de confirmer la commande.'
+                  )
+                }
+              >
+                <CheckCircle2 size={15} /> Confirmer commande
+              </button>
+            )}
 
-              {/* BLOC 3 : Comptage Linge Sale */}
-              <div className={`dc-bloc-item ${activeCmd?.statut === 'saisie' ? 'current' : 'done'}`}>
-                <div className="dc-bloc-head">
-                  <div className="dc-bloc-title">
-                    <Shirt size={16} color="#00473E" />
-                    <span>3. Comptage du linge sale ramassé</span>
-                  </div>
-                  <span className="dc-bloc-actor">Runner · Youssef</span>
-                </div>
-                <div className="dc-bloc-desc">
-                  16 pièces ramassées (1 set 8 pcs + 8 pièces supplémentaires). Facturable sur ce dossier.
-                </div>
-              </div>
+            {(activeCmd.statut === 'confirmee' || activeCmd.statut === 'saisie') && canOpsExecute && (
+              <button
+                className="dc-btn teal"
+                disabled={actionBusy}
+                onClick={() =>
+                  runSimpleAction(
+                    () => remonterTdbCommande(activeCmd.id),
+                    'Commande remontée au tableau de bord opérationnel.',
+                    'Impossible de remonter au TDB.'
+                  )
+                }
+              >
+                <ArrowRight size={15} /> Remonter au TDB
+              </button>
+            )}
 
-              {/* BLOC 4 : Recomptage et Observations Laverie */}
-              <div className={`dc-bloc-item ${activeCmd?.statut === 'en_cours' || activeCmd?.statut === 'cloturee' ? 'done' : 'pending'}`}>
-                <div className="dc-bloc-head">
-                  <div className="dc-bloc-title">
-                    <ShieldCheck size={16} color="#0d9488" />
-                    <span>4. Recomptage & figeage du montant</span>
-                  </div>
-                  <span className="dc-bloc-actor">Resp. Linge · Amina</span>
-                </div>
-                <div className="dc-bloc-desc">
-                  Contrôle contradictoire : 16 pièces confirmées (écart 0). Montant du linge <strong>{activeCmd?.montant_linge || 90} DH</strong> figé.
-                </div>
-              </div>
+            {['confirmee', 'saisie', 'remontee_tdb', 'assignee'].includes(activeCmd.statut) &&
+              canOpsExecute && (
+                <button
+                  className="dc-btn primary"
+                  disabled={actionBusy}
+                  onClick={handleOpenAssignModal}
+                >
+                  <UserPlus size={15} /> Affecter équipe
+                </button>
+              )}
 
-              {/* BLOC 5 : Notification au Commercial */}
-              <div className={`dc-bloc-item ${activeCmd?.statut === 'cloturee' ? 'done' : 'pending'}`}>
-                <div className="dc-bloc-head">
-                  <div className="dc-bloc-title">
-                    <Clock size={16} color="#64748b" />
-                    <span>5. Notification au commercial</span>
-                  </div>
-                  <span className="dc-bloc-actor">Système Automatisé</span>
-                </div>
-                <div className="dc-bloc-desc">
-                  Compte-rendu envoyé à la chargée de clientèle. Signalement linge taché validé avec proposition de refacturation.
-                </div>
-              </div>
+            {activeCmd.statut === 'assignee' && canOpsExecute && (
+              <button
+                className="dc-btn teal"
+                disabled={actionBusy}
+                onClick={() =>
+                  runSimpleAction(
+                    () => demarrerCommandeAirbnb(activeCmd.id),
+                    'Intervention démarrée.',
+                    'Erreur lors du démarrage.'
+                  )
+                }
+              >
+                <Play size={15} /> Démarrer
+              </button>
+            )}
 
-              {/* BLOC 6 : Commande Facturable */}
-              <div className={`dc-bloc-item ${activeCmd?.statut === 'cloturee' ? 'done' : 'pending'}`}>
-                <div className="dc-bloc-head">
-                  <div className="dc-bloc-title">
-                    <CheckCircle2 size={16} color={activeCmd?.statut === 'cloturee' ? '#10b981' : '#cbd5e1'} />
-                    <span>6. Commande Facturable</span>
-                  </div>
-                  <span className="dc-bloc-actor">Système Facturation</span>
-                </div>
-                <div className="dc-bloc-desc">
-                  {activeCmd?.statut === 'cloturee' ? (
-                    <span style={{ color: '#15803d', fontWeight: 700 }}>
-                      ✓ Facturable — Intégrée au cycle du 26 du mois (Total : {activeCmd?.total_ttc} DH).
+            {['assignee', 'en_cours'].includes(activeCmd.statut) && canOpsExecute && (
+              <button
+                className="dc-btn primary"
+                disabled={actionBusy}
+                onClick={() => setIsClotureModalOpen(true)}
+              >
+                <Camera size={15} /> Clôturer (4/4 photos)
+              </button>
+            )}
+
+            {activeCmd.statut === 'annulee' &&
+              activeCmd.reactivable_apres_suspension &&
+              canReactiver && (
+                <button
+                  className="dc-btn primary"
+                  disabled={actionBusy}
+                  onClick={() =>
+                    runSimpleAction(
+                      () => reactiverCommandeAirbnb(activeCmd.id),
+                      'Commande réactivée après levée de suspension.',
+                      'Impossible de réactiver cette commande.'
+                    )
+                  }
+                >
+                  <RotateCcw size={15} /> Réactiver commande
+                </button>
+              )}
+
+            {!['cloturee', 'facturable', 'facturee', 'annulee'].includes(activeCmd.statut) &&
+              canAnnuler && (
+                <button
+                  className="dc-btn danger"
+                  disabled={actionBusy}
+                  onClick={() => setIsCancelOpen(true)}
+                >
+                  <Ban size={15} /> Annuler
+                </button>
+              )}
+
+            {canDownloadPdf && (
+              <button className="dc-btn" disabled={actionBusy} onClick={handleDownloadPdf}>
+                <Download size={15} /> Fiche Mission PDF
+              </button>
+            )}
+
+            {canForcerPrix && (
+              <button
+                className="dc-btn amber"
+                disabled={actionBusy}
+                onClick={() => {
+                  setForcePrixMenage(String(activeCmd.prix_menage ?? ''));
+                  setForceSuppZone(String(activeCmd.supplement_zone ?? '0'));
+                  setForcePrixMotif('');
+                  setIsForcerPrixOpen(true);
+                }}
+              >
+                <DollarSign size={15} /> Forcer Prix
+              </button>
+            )}
+          </div>
+
+          {activeCmd.statut === 'suspendue' && (
+            <div className="dc-alert-strip danger">
+              <AlertTriangle size={18} />
+              <div>
+                <strong>Commande suspendue suite à un incident / signalement :</strong> Arbitrez le
+                signalement dans l’onglet dédié pour reprendre, reprogrammer ou annuler la mission.
+              </div>
+            </div>
+          )}
+
+          {/* ==================== SUBTAB 1: DOSSIER 360° ==================== */}
+          {activeSubtab === 'dossier' && (
+            <div className="dc-dossier-layout">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                {/* 6 Blocs Workflow Timeline */}
+                <div className="dc-dossier-card">
+                  <div className="dc-dossier-header">
+                    <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800 }}>
+                      Cycle de vie en 6 blocs (Données temps réel)
+                    </h3>
+                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                      Source :{' '}
+                      {activeCmd.source === 'ical_auto'
+                        ? 'Calendrier iCal'
+                        : activeCmd.source === 'portail_client'
+                        ? 'Portail Conciergerie'
+                        : 'Saisie manuelle'}
                     </span>
+                  </div>
+                  <div className="dc-dossier-body">
+                    {/* Bloc 1 */}
+                    <div className="dc-bloc-item done">
+                      <div className="dc-bloc-head">
+                        <span className="dc-bloc-title">1. Création &amp; Tarification</span>
+                        <span className="dc-bloc-actor">
+                          {activeCmd.client_name || 'Commercial / Conciergerie'}
+                        </span>
+                      </div>
+                      <div className="dc-bloc-desc">
+                        Créée le {new Date(activeCmd.created_at).toLocaleString('fr-FR')} &middot; Nature
+                        linge : <strong>{activeCmd.nature_linge}</strong>
+                        {activeCmd.consigne_ponctuelle && (
+                          <div style={{ marginTop: 4, color: '#00473E' }}>
+                            Consigne ponctuelle : « {activeCmd.consigne_ponctuelle} »
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Bloc 2 */}
+                    <div
+                      className={`dc-bloc-item ${
+                        filetsDeposes.length > 0
+                          ? 'done'
+                          : activeCmd.nature_linge === 'sans_linge' ||
+                            activeCmd.nature_linge === 'ramassage_seul'
+                          ? 'pending'
+                          : 'current'
+                      }`}
+                    >
+                      <div className="dc-bloc-head">
+                        <span className="dc-bloc-title">2. Dépôt du filet propre</span>
+                        <span className="dc-bloc-actor">
+                          {activeCmd.runner_name || 'Runner non assigné'}
+                        </span>
+                      </div>
+                      <div className="dc-bloc-desc">
+                        {activeCmd.nature_linge === 'sans_linge' ||
+                        activeCmd.nature_linge === 'ramassage_seul'
+                          ? 'Aucun dépôt de filet prévu sur ce passage.'
+                          : filetsDeposes.length > 0
+                          ? `${filetsDeposes.length} filet(s) propre(s) associé(s) au dépôt.`
+                          : 'En attente de préparation / dépôt par le runner.'}
+                      </div>
+                    </div>
+
+                    {/* Bloc 3 */}
+                    <div
+                      className={`dc-bloc-item ${
+                        filetsRamasses.length > 0
+                          ? 'done'
+                          : activeCmd.nature_linge === 'sans_linge' ||
+                            activeCmd.nature_linge === 'depot_seul'
+                          ? 'pending'
+                          : 'current'
+                      }`}
+                    >
+                      <div className="dc-bloc-head">
+                        <span className="dc-bloc-title">3. Comptage linge sale au ramassage</span>
+                        <span className="dc-bloc-actor">{activeCmd.runner_name || 'Runner'}</span>
+                      </div>
+                      <div className="dc-bloc-desc">
+                        {activeCmd.nature_linge === 'sans_linge' ||
+                        activeCmd.nature_linge === 'depot_seul'
+                          ? 'Aucun ramassage prévu sur cette commande.'
+                          : filetsRamasses.length > 0
+                          ? `${filetsRamasses.length} filet(s) ramassé(s) — ${filetsRamasses.reduce(
+                              (acc, f) => acc + (f.total_pieces || 0),
+                              0
+                            )} pièce(s) comptée(s).`
+                          : 'Comptage terrain non encore saisi.'}
+                      </div>
+                    </div>
+
+                    {/* Bloc 4 */}
+                    <div
+                      className={`dc-bloc-item ${
+                        filetsRamasses.some((f) => f.est_fige)
+                          ? 'done'
+                          : filetsRamasses.length > 0
+                          ? 'current'
+                          : 'pending'
+                      }`}
+                    >
+                      <div className="dc-bloc-head">
+                        <span className="dc-bloc-title">
+                          4. Recomptage laverie &amp; Montant linge figé
+                        </span>
+                        <span className="dc-bloc-actor">Responsable Linge</span>
+                      </div>
+                      <div className="dc-bloc-desc">
+                        {filetsRamasses.length === 0
+                          ? 'En attente de réception en laverie.'
+                          : filetsRamasses.every((f) => f.est_fige)
+                          ? `Recomptage validé et montant figé (${activeCmd.montant_linge ?? 0} DH).`
+                          : 'Recomptage laverie en cours / écart éventuel à arbitrer.'}
+                      </div>
+                    </div>
+
+                    {/* Bloc 5 */}
+                    <div
+                      className={`dc-bloc-item ${
+                        (activeCmd.photos_cloture?.length || 0) >= 4
+                          ? 'done'
+                          : activeCmd.intervenante_name
+                          ? 'current'
+                          : 'pending'
+                      }`}
+                    >
+                      <div className="dc-bloc-head">
+                        <span className="dc-bloc-title">5. Assignation &amp; Exécution sur place</span>
+                        <span className="dc-bloc-actor">
+                          {activeCmd.intervenante_name || 'À assigner'}
+                        </span>
+                      </div>
+                      <div className="dc-bloc-desc">
+                        Photos de clôture : {activeCmd.photos_cloture?.length || 0} / 4 reçues.
+                      </div>
+                    </div>
+
+                    {/* Bloc 6 */}
+                    <div
+                      className={`dc-bloc-item ${
+                        activeCmd.est_facturable || activeCmd.statut === 'facturee'
+                          ? 'done'
+                          : 'pending'
+                      }`}
+                    >
+                      <div className="dc-bloc-head">
+                        <span className="dc-bloc-title">6. Clôture &amp; Facturation</span>
+                        <span className="dc-bloc-actor">Système &amp; Resp. Facturation</span>
+                      </div>
+                      <div className="dc-bloc-desc">
+                        {activeCmd.statut === 'facturee'
+                          ? 'Commande facturée.'
+                          : activeCmd.est_facturable
+                          ? 'Toutes les conditions sont réunies : commande facturable.'
+                          : 'En attente des conditions de clôture (photos, linge, signalements).'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Équipe Assignée */}
+                <div className="dc-info-card">
+                  <div className="dc-info-card-title">
+                    <UserPlus size={17} color="#00473E" />
+                    <span>Affectation Équipe</span>
+                    {canOpsExecute && (
+                      <button
+                        className="dc-btn sm primary"
+                        style={{ marginLeft: 'auto' }}
+                        onClick={handleOpenAssignModal}
+                      >
+                        Modifier / Assigner
+                      </button>
+                    )}
+                  </div>
+
+                  {isVilla && (!activeCmd.intervenante || !activeCmd.intervenante_2) && (
+                    <div className="dc-alert-strip warn">
+                      <AlertTriangle size={16} />
+                      <span>
+                        <strong>Villa / Riad :</strong> 2 intervenantes sont obligatoires.
+                        L’affectation est incomplète tant que les deux intervenantes ne sont pas
+                        renseignées.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="dc-section-grid">
+                    <div>
+                      <div className="dc-field-label">Intervenante 1</div>
+                      <strong style={{ color: '#0f172a' }}>
+                        {activeCmd.intervenante_name || 'Non assignée'}
+                      </strong>
+                    </div>
+                    {isVilla && (
+                      <div>
+                        <div className="dc-field-label">Intervenante 2 (Villa / Riad)</div>
+                        <strong style={{ color: '#0f172a' }}>
+                          {activeCmd.intervenante_2_name || 'Non assignée'}
+                        </strong>
+                      </div>
+                    )}
+                    <div>
+                      <div className="dc-field-label">Runner Linge</div>
+                      <strong style={{ color: '#0f172a' }}>
+                        {activeCmd.runner_name || 'Non assigné'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {canReadAddressAndCodes && activeCmd.bien_details && (
+                    <div
+                      style={{
+                        fontSize: '0.83rem',
+                        color: '#475569',
+                        borderTop: '1px solid #f1f5f9',
+                        paddingTop: '0.65rem',
+                      }}
+                    >
+                      <strong>Adresse :</strong> {activeCmd.bien_details.adresse} (
+                      {activeCmd.bien_details.quartier}, {activeCmd.bien_details.ville}) &middot;{' '}
+                      <strong>Accès ({activeCmd.bien_details.acces_type}) :</strong>{' '}
+                      {activeCmd.bien_details.acces_detail || '—'}
+                    </div>
+                  )}
+                </div>
+
+                {/* Photos de clôture (4/4 obligatoires) */}
+                <div className="dc-info-card">
+                  <div className="dc-info-card-title">
+                    <Camera size={17} color="#00473E" />
+                    <span>Photos de Clôture ({uploadedClotureCount} / 4 obligatoires)</span>
+                  </div>
+
+                  <div className="dc-photos-grid">
+                    {cloturePhotos.map((url, idx) => (
+                      <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {url ? (
+                          <div>
+                            <div style={{ fontSize: '0.75rem', fontWeight: 700, marginBottom: 4 }}>
+                              {photoLabels[idx] || `Photo ${idx + 1}`}
+                            </div>
+                            <img
+                              src={url}
+                              alt={`Clôture ${idx + 1}`}
+                              style={{
+                                width: '100%',
+                                height: 120,
+                                objectFit: 'cover',
+                                borderRadius: 8,
+                                border: '1px solid #cbd5e1',
+                                cursor: 'pointer',
+                              }}
+                              onClick={() => setLightboxUrl(url)}
+                            />
+                            {canOpsExecute &&
+                              !['cloturee', 'facturable', 'facturee'].includes(activeCmd.statut) && (
+                                <button
+                                  type="button"
+                                  className="dc-btn sm danger"
+                                  style={{ marginTop: 4 }}
+                                  onClick={() =>
+                                    setCloturePhotos((prev) =>
+                                      prev.map((p, i) => (i === idx ? '' : p))
+                                    )
+                                  }
+                                >
+                                  Retirer
+                                </button>
+                              )}
+                          </div>
+                        ) : canOpsExecute &&
+                          !['cloturee', 'facturable', 'facturee'].includes(activeCmd.statut) ? (
+                          <AirbnbPhotoUploader
+                            label={photoLabels[idx] || `Photo ${idx + 1}`}
+                            category="cloture"
+                            value={url}
+                            onChange={(val) =>
+                              setCloturePhotos((prev) => prev.map((p, i) => (i === idx ? val : p)))
+                            }
+                            compact
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              height: 90,
+                              borderRadius: 8,
+                              border: '1px dashed #cbd5e1',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: '0.78rem',
+                              color: '#94a3b8',
+                            }}
+                          >
+                            {photoLabels[idx] || `Photo ${idx + 1}`} manquante
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {canOpsExecute &&
+                    !['cloturee', 'facturable', 'facturee', 'annulee'].includes(activeCmd.statut) && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.65rem',
+                          marginTop: '0.5rem',
+                        }}
+                      >
+                        <div>
+                          <label className="dc-field-label">Notes de clôture</label>
+                          <textarea
+                            rows={2}
+                            className="dc-textarea"
+                            value={clotureNotes}
+                            onChange={(e) => setClotureNotes(e.target.value)}
+                            placeholder="Observations de fin d'intervention..."
+                          />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="dc-btn primary"
+                            disabled={uploadedClotureCount < 4 || actionBusy}
+                            onClick={handleClotureSubmit}
+                          >
+                            <CheckCircle2 size={16} />
+                            Clôturer la mission ({uploadedClotureCount}/4)
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                </div>
+              </div>
+
+              {/* Right sidebar: Pricing, Facturation & Blockers */}
+              <div className="dc-sidebar-col">
+                {canReadPricing ? (
+                  <div className="dc-price-card">
+                    <div className="dc-price-card-title">
+                      <DollarSign size={17} color="#34d399" />
+                      <span>Décompte Financier</span>
+                    </div>
+
+                    <div className="dc-price-row">
+                      <span>Ménage ({activeCmd.bien_details?.typologie || 'bien'})</span>
+                      <strong>{activeCmd.prix_menage ?? 0} DH</strong>
+                    </div>
+                    <div className="dc-price-row">
+                      <span>Supplément zone</span>
+                      <strong>{activeCmd.supplement_zone ?? 0} DH</strong>
+                    </div>
+                    <div className="dc-price-row">
+                      <span>
+                        Options (
+                        {activeCmd.options && activeCmd.options.length > 0
+                          ? activeCmd.options.map((o) => o.label || o.code).join(', ')
+                          : 'aucune'}
+                        )
+                      </span>
+                      <strong>{activeCmd.prix_options ?? 0} DH</strong>
+                    </div>
+                    <div className="dc-price-row">
+                      <span>Montant linge figé</span>
+                      <strong>{activeCmd.montant_linge ?? 0} DH</strong>
+                    </div>
+                    <div className="dc-price-row">
+                      <span>Remise en état</span>
+                      <strong>{activeCmd.remise_en_etat ?? 0} DH</strong>
+                    </div>
+
+                    <div className="dc-price-total">
+                      <span>Total Final TTC</span>
+                      <strong>{activeCmd.total_ttc ?? 0} DH</strong>
+                    </div>
+
+                    {activeCmd.prix_force_par && (
+                      <div
+                        style={{
+                          marginTop: '0.75rem',
+                          fontSize: '0.75rem',
+                          background: 'rgba(245, 158, 11, 0.18)',
+                          padding: '0.5rem 0.7rem',
+                          borderRadius: 6,
+                          color: '#fde68a',
+                        }}
+                      >
+                        Prix forcé manuellement : {activeCmd.prix_force_motif}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="dc-info-card">
+                    <div className="dc-info-card-title">
+                      <Lock size={15} /> Données tarifaires masquées
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: '#64748b' }}>
+                      Cloisonnement §2.2 : votre profil ne donne pas accès aux montants commerciaux.
+                    </div>
+                  </div>
+                )}
+
+                {/* Facturabilité & Blockers */}
+                <div className="dc-info-card">
+                  <div className="dc-info-card-title">
+                    <Receipt size={16} color="#00473E" />
+                    <span>Facturabilité</span>
+                  </div>
+
+                  {activeCmd.est_facturable ? (
+                    <div className="dc-alert-strip success">
+                      <CheckCircle2 size={17} />
+                      <span>Commande prête et éligible à la facturation.</span>
+                    </div>
                   ) : (
-                    <span style={{ color: '#64748b' }}>
-                      En attente de la validation des 4 photos obligatoires et du décompte contradictoire.
-                    </span>
+                    <div className="dc-alert-strip warn">
+                      <AlertTriangle size={17} />
+                      <div>
+                        <strong>Non encore facturable</strong>
+                        {activeCmd.est_facturable_details?.blockers &&
+                          activeCmd.est_facturable_details.blockers.length > 0 && (
+                            <ul style={{ margin: '0.35rem 0 0 1.1rem', padding: 0 }}>
+                              {activeCmd.est_facturable_details.blockers.map((blk, i) => (
+                                <li key={i}>{blk}</li>
+                              ))}
+                            </ul>
+                          )}
+                      </div>
+                    </div>
+                  )}
+
+                  {canSeeFacturation && (
+                    <Link
+                      to="/airbnb/facturation"
+                      className="dc-btn"
+                      style={{ justifyContent: 'center' }}
+                    >
+                      <Receipt size={15} /> Aller à la Facturation Airbnb
+                    </Link>
                   )}
                 </div>
               </div>
+            </div>
+          )}
 
-              {/* Galerie des 4 Photos de Clôture Stockées */}
-              {Array.isArray(activeCmd?.photos_cloture) && activeCmd.photos_cloture.length > 0 && (
-                <div style={{ marginTop: '1.25rem', padding: '1rem 1.25rem', background: '#f0fdf4', borderRadius: '10px', border: '1px solid #bbf7d0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Camera size={16} color="#15803d" />
-                      <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#15803d' }}>
-                        Photos de Fin d'Intervention ({activeCmd.photos_cloture.length}/4)
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', background: '#dcfce7', padding: '2px 8px', borderRadius: '4px', border: '1px solid #86efac' }}>
-                      ✓ Stockées & Validées
-                    </span>
+          {/* ==================== SUBTAB 2: CHAÎNE DU LINGE ==================== */}
+          {activeSubtab === 'linge' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              {activeCmd.bien_details?.ville === 'Rabat' && (
+                <div className="dc-alert-strip warn">
+                  <AlertTriangle size={18} />
+                  <span>
+                    <strong>Rabat :</strong> Ménage uniquement — module linge et ramassage désactivés.
+                  </span>
+                </div>
+              )}
+
+              <div className="dc-section-grid">
+                {/* Filets Ramassés */}
+                <div className="dc-info-card">
+                  <div className="dc-info-card-title">
+                    <Shirt size={16} color="#00473E" />
+                    <span>Filets ramassés sur cette commande ({filetsRamasses.length})</span>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}>
-                    {activeCmd.photos_cloture.map((photoUrl, idx) => {
-                      const labels = ['Salon / Séjour', 'Chambre(s) & Lits', 'Salle de bain', 'Cuisine & Évier'];
+                  {filetsRamasses.length === 0 ? (
+                    <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                      Aucun filet ramassé associé à cette commande.
+                    </div>
+                  ) : (
+                    filetsRamasses.map((f) => {
+                      const limitant = renderLimitingArticle(f);
                       return (
-                        <div
-                          key={idx}
-                          onClick={() => {
-                            setLightboxImage(photoUrl);
-                            setLightboxTitle(labels[idx] || `Photo ${idx + 1}`);
-                          }}
-                          style={{
-                            position: 'relative',
-                            height: '95px',
-                            borderRadius: '8px',
-                            overflow: 'hidden',
-                            border: '1.5px solid #86efac',
-                            cursor: 'pointer',
-                            background: '#0f172a'
-                          }}
-                          title="Cliquez pour agrandir"
-                        >
-                          <img
-                            src={photoUrl}
-                            alt={labels[idx] || `Photo ${idx + 1}`}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
+                        <div key={f.id} className="dc-laverie-card" style={{ padding: '1rem' }}>
+                          <div className="dc-laverie-header" style={{ marginBottom: '0.6rem' }}>
+                            <div>
+                              <span className="cb-code-badge">{f.code_filet}</span>
+                              <span style={{ marginLeft: 8, fontSize: '0.82rem', fontWeight: 700 }}>
+                                {f.statut}
+                              </span>
+                            </div>
+                            {f.est_fige ? (
+                              <span className="cb-pill green">
+                                <Lock size={12} /> Montant figé
+                              </span>
+                            ) : (
+                              <span className="cb-pill amber">Non figé</span>
+                            )}
+                          </div>
+
                           <div
                             style={{
-                              position: 'absolute',
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)',
-                              padding: '4px 6px',
-                              fontSize: '10px',
-                              fontWeight: 700,
-                              color: '#ffffff',
+                              fontSize: '0.83rem',
+                              color: '#334155',
                               display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center'
+                              flexDirection: 'column',
+                              gap: 4,
                             }}
                           >
-                            <span>{labels[idx] || `Photo ${idx + 1}`}</span>
-                            <ZoomIn size={12} />
+                            <div>
+                              <strong>Comptage :</strong> {f.total_pieces} pièce(s) &rarr;{' '}
+                              {f.sets_calcules} set(s) complet(s) + {f.pieces_supp_calculees}{' '}
+                              pièce(s) supp.
+                            </div>
+                            {limitant && (
+                              <div style={{ color: '#92400e' }}>
+                                <strong>Article limitant :</strong> {limitant}
+                              </div>
+                            )}
+                            {canReadPricing && (
+                              <div>
+                                <strong>Montant linge :</strong> {f.montant ?? 0} DH
+                              </div>
+                            )}
                           </div>
+
+                          {/* Observations linge abîmé */}
+                          {f.observations && f.observations.length > 0 && (
+                            <div
+                              style={{
+                                marginTop: '0.85rem',
+                                borderTop: '1px solid #e2e8f0',
+                                paddingTop: '0.75rem',
+                              }}
+                            >
+                              <strong style={{ fontSize: '0.8rem', display: 'block', marginBottom: 6 }}>
+                                Observations linge abîmé ({f.observations.length}) — Restitution
+                                obligatoire au client :
+                              </strong>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                {f.observations.map((obs: ObservationLinge) => (
+                                  <div
+                                    key={obs.id}
+                                    style={{
+                                      padding: '0.65rem',
+                                      background: '#f8fafc',
+                                      border: '1px solid #e2e8f0',
+                                      borderRadius: 8,
+                                      fontSize: '0.8rem',
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        flexWrap: 'wrap',
+                                        gap: 6,
+                                      }}
+                                    >
+                                      <strong>
+                                        {obs.motif} — {obs.quantite} &times; {obs.article}
+                                      </strong>
+                                      <span
+                                        className={`cb-pill ${obs.facturee ? 'amber' : 'green'}`}
+                                      >
+                                        {obs.facturee
+                                          ? 'Facturation activée'
+                                          : 'Non facturé par défaut'}
+                                      </span>
+                                    </div>
+                                    <div style={{ color: '#475569', marginTop: 4 }}>
+                                      Pièce conservée dans le filet et restituée au client &middot;{' '}
+                                      {obs.notifie_client_le
+                                        ? `Client notifié le ${new Date(
+                                            obs.notifie_client_le
+                                          ).toLocaleDateString('fr-FR')}`
+                                        : 'Client non encore notifié'}
+                                    </div>
+                                    {obs.note && (
+                                      <div style={{ color: '#334155', marginTop: 3 }}>
+                                        Note : {obs.note}
+                                      </div>
+                                    )}
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        gap: 6,
+                                        marginTop: 8,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      {canActiverFacturationLinge && (
+                                        <button
+                                          className="dc-btn sm"
+                                          disabled={actionBusy}
+                                          onClick={() =>
+                                            runSimpleAction(
+                                              () =>
+                                                activerFacturationObservation(obs.id, {
+                                                  facturee: !obs.facturee,
+                                                }),
+                                              obs.facturee
+                                                ? 'Facturation désactivée (non facturé).'
+                                                : 'Facturation activée pour cette pièce.',
+                                              'Impossible de modifier la facturation.'
+                                            )
+                                          }
+                                        >
+                                          {obs.facturee
+                                            ? 'Remettre non facturé'
+                                            : 'Activer facturation'}
+                                        </button>
+                                      )}
+                                      {canNotifierClientCommercial && !obs.notifie_client_le && (
+                                        <button
+                                          className="dc-btn sm primary"
+                                          disabled={actionBusy}
+                                          onClick={() =>
+                                            runSimpleAction(
+                                              () => notifierClientObservation(obs.id),
+                                              'Client notifié de l’observation linge.',
+                                              'Erreur lors de la notification client.'
+                                            )
+                                          }
+                                        >
+                                          <Send size={12} /> Notifier le client
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
-                    })}
+                    })
+                  )}
+                </div>
+
+                {/* Filets Déposés */}
+                <div className="dc-info-card">
+                  <div className="dc-info-card-title">
+                    <Shirt size={16} color="#0d9488" />
+                    <span>Filets propres déposés ({filetsDeposes.length})</span>
                   </div>
+                  {filetsDeposes.length === 0 ? (
+                    <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                      Aucun filet propre déposé sur cette commande (ex : 1er passage ou sans dépôt).
+                    </div>
+                  ) : (
+                    filetsDeposes.map((f) => (
+                      <div key={f.id} className="dc-laverie-card" style={{ padding: '1rem' }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <span className="cb-code-badge">{f.code_filet}</span>
+                          <span className="cb-pill teal">{f.statut}</span>
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: 6 }}>
+                          {f.total_pieces} pièce(s) &middot; {f.sets_calcules} set(s) complet(s)
+                          (dépôt issu du lavage précédent, non facturé).
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== SUBTAB 3: SIGNALEMENTS, REMISE EN ÉTAT & OBJETS TROUVÉS ==================== */}
+          {activeSubtab === 'incidents' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              {/* Remise en état */}
+              <div className="dc-info-card">
+                <div className="dc-info-card-title">
+                  <AlertTriangle size={17} color="#d97706" />
+                  <span>Remise en état (+60 DH/h — Accord écrit obligatoire)</span>
+                </div>
+
+                <div style={{ fontSize: '0.85rem', color: '#334155' }}>
+                  <strong>Statut :</strong> {activeCmd.remise_en_etat_statut || 'aucune'}
+                  {activeCmd.remise_en_etat_heures
+                    ? ` · ${activeCmd.remise_en_etat_heures}h estimée(s)`
+                    : ''}
+                  {activeCmd.remise_en_etat
+                    ? ` · Montant appliqué : ${activeCmd.remise_en_etat} DH`
+                    : ''}
+                  {activeCmd.remise_en_etat_accord_preuve && (
+                    <div style={{ marginTop: 4, color: '#065f46' }}>
+                      Preuve d’accord écrit : {activeCmd.remise_en_etat_accord_preuve}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {canOpsExecute && (
+                    <button
+                      className="dc-btn amber"
+                      disabled={actionBusy}
+                      onClick={() => setIsValiderRemiseOpen(true)}
+                    >
+                      Valider remise en état (Ops)
+                    </button>
+                  )}
+                  {canNotifierClientCommercial &&
+                    activeCmd.remise_en_etat_statut &&
+                    activeCmd.remise_en_etat_statut !== 'aucune' && (
+                      <>
+                        <button
+                          className="dc-btn"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            runSimpleAction(
+                              () => transmettreRemiseEnEtat(activeCmd.id),
+                              'Estimation remise en état transmise au client.',
+                              'Erreur lors de la transmission au client.'
+                            )
+                          }
+                        >
+                          <Send size={14} /> Transmettre au client
+                        </button>
+                        <button
+                          className="dc-btn primary"
+                          disabled={actionBusy}
+                          onClick={() => {
+                            setAccordTarget({ kind: 'remise', commandeId: activeCmd.id });
+                            setAccordDecision('accepte');
+                            setAccordPreuveText('');
+                            setAccordPreuveUrl('');
+                            setAccordHeures(String(activeCmd.remise_en_etat_heures || '2'));
+                          }}
+                        >
+                          <CheckCircle2 size={14} /> Enregistrer accord écrit client
+                        </button>
+                      </>
+                    )}
+                </div>
+              </div>
+
+              {/* Signalements */}
+              <div className="dc-info-card">
+                <div className="dc-info-card-title">
+                  <ShieldAlert size={17} color="#dc2626" />
+                  <span>Signalements ({signalements.length})</span>
+                  {canOpsExecute && (
+                    <button
+                      className="dc-btn sm primary"
+                      style={{ marginLeft: 'auto' }}
+                      onClick={() => setIsSignalementModalOpen(true)}
+                    >
+                      <Plus size={14} /> Nouveau Signalement
+                    </button>
+                  )}
+                </div>
+
+                {signalements.length === 0 ? (
+                  <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                    Aucun signalement sur cette commande.
+                  </div>
+                ) : (
+                  signalements.map((sig: SignalementCommande) => (
+                    <div
+                      key={sig.id}
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 10,
+                        padding: '0.9rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                        }}
+                      >
+                        <strong>{MOTIF_SIGNALEMENT_LABELS[sig.motif] || sig.motif}</strong>
+                        <span className="cb-pill amber">{sig.statut}</span>
+                      </div>
+                      <div style={{ fontSize: '0.84rem', color: '#334155' }}>{sig.description}</div>
+                      {sig.photos && sig.photos.length > 0 && (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {sig.photos.map((url, idx) => (
+                            <img
+                              key={idx}
+                              src={url}
+                              alt="Signalement"
+                              style={{
+                                width: 84,
+                                height: 64,
+                                objectFit: 'cover',
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                border: '1px solid #cbd5e1',
+                              }}
+                              onClick={() => setLightboxUrl(url)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {sig.accord_preuve && (
+                        <div style={{ fontSize: '0.78rem', color: '#065f46' }}>
+                          Accord client ({sig.accord_client}) : {sig.accord_preuve}
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                        {canOpsExecute && sig.statut === 'ouvert' && (
+                          <button
+                            className="dc-btn sm"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              runSimpleAction(
+                                () => validerSignalement(sig.id),
+                                'Signalement validé par les opérations.',
+                                'Erreur lors de la validation.'
+                              )
+                            }
+                          >
+                            Valider (Ops)
+                          </button>
+                        )}
+                        {canNotifierClientCommercial && sig.statut === 'validee_ops' && (
+                          <button
+                            className="dc-btn sm"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              runSimpleAction(
+                                () => transmettreSignalementClient(sig.id),
+                                'Signalement transmis au client.',
+                                'Erreur lors de la transmission.'
+                              )
+                            }
+                          >
+                            <Send size={12} /> Transmettre au client
+                          </button>
+                        )}
+                        {canNotifierClientCommercial &&
+                          ['validee_ops', 'transmis_client'].includes(sig.statut) && (
+                            <button
+                              className="dc-btn sm primary"
+                              disabled={actionBusy}
+                              onClick={() => {
+                                setAccordTarget({ kind: 'signalement', signalementId: sig.id });
+                                setAccordDecision('accepte');
+                                setAccordPreuveText('');
+                                setAccordPreuveUrl('');
+                                setAccordHeures(String(sig.heures_estimees || '1'));
+                              }}
+                            >
+                              Enregistrer accord écrit
+                            </button>
+                          )}
+                        {canOpsExecute && sig.statut !== 'clos' && (
+                          <button
+                            className="dc-btn sm amber"
+                            disabled={actionBusy}
+                            onClick={() => {
+                              setArbitrageSig(sig);
+                              setArbitrageDecision(
+                                activeCmd.statut === 'suspendue' ? 'reprendre' : 'aucune'
+                              );
+                              setArbitrageNote('');
+                            }}
+                          >
+                            Arbitrer &amp; Clore
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Objets trouvés */}
+              <div className="dc-info-card">
+                <div className="dc-info-card-title">
+                  <PackageSearch size={17} color="#00473E" />
+                  <span>Registre des Objets Trouvés ({objetsTrouves.length})</span>
+                  {canOpsExecute && (
+                    <button
+                      className="dc-btn sm primary"
+                      style={{ marginLeft: 'auto' }}
+                      onClick={() => setIsObjetModalOpen(true)}
+                    >
+                      <Plus size={14} /> Déclarer Objet Trouvé
+                    </button>
+                  )}
+                </div>
+
+                {objetsTrouves.length === 0 ? (
+                  <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                    Aucun objet trouvé enregistré sur cette commande.
+                  </div>
+                ) : (
+                  objetsTrouves.map((obj: ObjetTrouve) => (
+                    <div
+                      key={obj.id}
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 10,
+                        padding: '0.9rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                        }}
+                      >
+                        <strong>{obj.description}</strong>
+                        <span className="cb-pill teal">{obj.statut}</span>
+                      </div>
+                      {obj.piece && (
+                        <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                          Lieu de découverte : {obj.piece}
+                        </div>
+                      )}
+                      {obj.instruction_client && (
+                        <div style={{ fontSize: '0.8rem', color: '#00473E' }}>
+                          Instruction client : {obj.instruction_client}
+                        </div>
+                      )}
+                      {obj.remis_a && (
+                        <div style={{ fontSize: '0.8rem', color: '#065f46' }}>
+                          Restitué à : {obj.remis_a}
+                        </div>
+                      )}
+                      {(obj.photo_url || obj.photo_mise_en_securite) && (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {obj.photo_url && (
+                            <img
+                              src={obj.photo_url}
+                              alt="Objet trouvé"
+                              style={{
+                                width: 90,
+                                height: 68,
+                                objectFit: 'cover',
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                border: '1px solid #cbd5e1',
+                              }}
+                              onClick={() => setLightboxUrl(obj.photo_url || null)}
+                            />
+                          )}
+                          {obj.photo_mise_en_securite && (
+                            <img
+                              src={obj.photo_mise_en_securite}
+                              alt="Mise en sécurité"
+                              style={{
+                                width: 90,
+                                height: 68,
+                                objectFit: 'cover',
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                border: '1px solid #cbd5e1',
+                              }}
+                              onClick={() => setLightboxUrl(obj.photo_mise_en_securite || null)}
+                            />
+                          )}
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {canOpsExecute && obj.statut === 'trouve' && (
+                          <button
+                            className="dc-btn sm"
+                            disabled={actionBusy}
+                            onClick={() => {
+                              setObjetAction({ kind: 'securite', obj });
+                              setObjActionPhoto('');
+                              setObjActionText('');
+                            }}
+                          >
+                            Mettre en sécurité
+                          </button>
+                        )}
+                        {(canOpsExecute || canNotifierClientCommercial) &&
+                          ['trouve', 'mis_en_securite'].includes(obj.statut) && (
+                            <button
+                              className="dc-btn sm primary"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runSimpleAction(
+                                  () => notifierClientObjetTrouve(obj.id),
+                                  'Client notifié pour l’objet trouvé.',
+                                  'Erreur lors de la notification.'
+                                )
+                              }
+                            >
+                              Notifier le client
+                            </button>
+                          )}
+                        {canNotifierClientCommercial && obj.statut === 'signale_client' && (
+                          <button
+                            className="dc-btn sm"
+                            disabled={actionBusy}
+                            onClick={() => {
+                              setObjetAction({ kind: 'instruction', obj });
+                              setObjActionText(obj.instruction_client || '');
+                            }}
+                          >
+                            Enregistrer instruction client
+                          </button>
+                        )}
+                        {canOpsExecute && obj.statut !== 'restitue' && (
+                          <button
+                            className="dc-btn sm teal"
+                            disabled={actionBusy}
+                            onClick={() => {
+                              setObjetAction({ kind: 'restituer', obj });
+                              setObjActionText('');
+                            }}
+                          >
+                            Marquer restitué
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== SUBTAB 4: JOURNAL D'AUDIT ==================== */}
+          {activeSubtab === 'audit' && canReadAudit && (
+            <div className="dc-table-card">
+              {auditLogs.length === 0 ? (
+                <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
+                  Aucune entrée dans le journal d’audit pour cette commande.
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="dc-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Utilisateur</th>
+                        <th>Action</th>
+                        <th>Avant / Après</th>
+                        <th>Motif</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {auditLogs.map((log) => (
+                        <tr key={log.id}>
+                          <td style={{ whiteSpace: 'nowrap', fontSize: '0.78rem' }}>
+                            {new Date(log.timestamp).toLocaleString('fr-FR')}
+                          </td>
+                          <td>
+                            <strong>{log.user_name || 'Système'}</strong>
+                            {log.user_role && (
+                              <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                {log.user_role}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <span className="cb-pill slate">{log.action}</span>
+                          </td>
+                          <td style={{ fontSize: '0.78rem', color: '#334155' }}>
+                            {log.valeur_avant ? JSON.stringify(log.valeur_avant) : '—'} &rarr;{' '}
+                            {log.valeur_apres ? JSON.stringify(log.valeur_apres) : '—'}
+                          </td>
+                          <td style={{ fontSize: '0.8rem', color: '#475569' }}>
+                            {log.motif || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
-
-            {/* Actions Bar Footer */}
-            <div style={{ display: 'flex', gap: '0.75rem', padding: '1.25rem 1.5rem', background: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
-              <button 
-                onClick={() => setIsAssignOpen(true)}
-                className="cb-btn-secondary"
-              >
-                <UserCheck size={16} />
-                <span>Assigner Intervenante</span>
-              </button>
-
-              <button 
-                onClick={() => setIsClotureOpen(true)}
-                className="cb-btn-primary"
-              >
-                <Camera size={16} />
-                <span>Valider Clôture Photos (4/4)</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Colonne Droite : Décomposition Financière & Rotation Linge */}
-          <div className="dc-sidebar-col">
-            <div className="dc-price-card">
-              <div className="dc-price-card-title">Décomposition Financière</div>
-              <div className="dc-price-row">
-                <span>Ménage remise en état :</span>
-                <strong>{activeCmd?.prix_menage || 160} DH</strong>
-              </div>
-              {Number(activeCmd?.supplement_zone) > 0 && (
-                <div className="dc-price-row">
-                  <span>Zone éloignée (+50 DH) :</span>
-                  <strong>+{activeCmd?.supplement_zone} DH</strong>
-                </div>
-              )}
-              {Number(activeCmd?.prix_options) > 0 && (
-                <div className="dc-price-row">
-                  <span>Options souscrites :</span>
-                  <strong>+{activeCmd?.prix_options} DH</strong>
-                </div>
-              )}
-              <div className="dc-price-row">
-                <span>Linge ramassé (16 pcs) :</span>
-                <strong>+{activeCmd?.montant_linge || 90} DH</strong>
-              </div>
-              <div className="dc-price-total">
-                <span>Total TTC :</span>
-                <span>{activeCmd?.total_ttc || 250} DH</span>
-              </div>
-            </div>
-
-            <div className="cb-section-box">
-              <div className="cb-section-box-title">
-                <Shirt size={16} />
-                <span>Prochain Dépôt & Rotation Linge</span>
-              </div>
-              <div style={{ fontSize: '0.85rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                <div><strong>Délai de lavage :</strong> 48 heures contractuelles</div>
-                <div><strong>Disponibilité au départ :</strong> Après-demain 09h00</div>
-                <div><strong>Stock logement :</strong> 3 sets complets dédiés</div>
-              </div>
-            </div>
-          </div>
-        </div>
+          )}
+        </>
       )}
 
-      {/* ========================================================================= */}
-      {/* SOUS-ONGLET 2 : LES 2 MOMENTS DU RUNNER (Page 08)                         */}
-      {/* ========================================================================= */}
-      {activeSubtab === 'moments' && (
-        <div className="dc-moments-grid">
-          {/* Moment 1 : Retrait au Bureau */}
-          <div className="dc-moment-card">
-            <div className="dc-moment-header">
-              <span className="dc-moment-badge">Moment 1</span>
-              <div>
-                <h3 style={{ fontSize: '1rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                  Retrait au Bureau (Avant le départ)
-                </h3>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Contrôle contradictoire rapide</div>
-              </div>
-            </div>
-
-            <div style={{ fontSize: '0.85rem', color: '#334155', lineHeight: 1.5 }}>
-              Le runner vérifie la plaque nominative et le nombre de pièces sous film plastique scellé.
-            </div>
-
-            <div className="cb-pricing-box" style={{ background: '#f8fafc', color: '#0f172a', border: '1px solid #cbd5e1' }}>
-              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#00473E' }}>
-                Filet GBE001 — 16 pièces annoncées
-              </div>
-              <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
-                1 housse, 1 drap, 2 taies, 2 grdes serv., 2 ptes serv., 8 pièces supp.
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem', marginTop: 'auto' }}>
-              <button className="cb-btn-primary" style={{ flex: 1 }}>
-                ✓ Confirmer le retrait
-              </button>
-              <button className="cb-btn-secondary">
-                Contester
-              </button>
-            </div>
-          </div>
-
-          {/* Moment 2 : Ramassage Linge Sale */}
-          <div className="dc-moment-card">
-            <div className="dc-moment-header">
-              <span className="dc-moment-badge">Moment 2</span>
-              <div>
-                <h3 style={{ fontSize: '1rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
-                  Ramassage Linge Sale (Sur place)
-                </h3>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Comptage article par article</div>
-              </div>
-            </div>
-
-            <div style={{ fontSize: '0.85rem', color: '#334155', lineHeight: 1.5 }}>
-              Le runner compte les pièces réelles laissées par les voyageurs et saisit le décompte avec les 6 steppers.
-            </div>
-
-            <div className="cb-section-box">
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.35rem' }}>
-                <span>Total Pièces Constatées :</span>
-                <strong>16 pièces</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.35rem' }}>
-                <span>Décomposition Moteur :</span>
-                <strong>1 set (8 pcs) + 8 suppl.</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#00473E', fontWeight: 800 }}>
-                <span>Montant Facturable :</span>
-                <span>90 DH</span>
-              </div>
-            </div>
-
-            <button className="cb-btn-primary" style={{ marginTop: 'auto' }}>
-              Valider le décompte & la photo
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* SOUS-ONGLET 3 : ÉCRAN RESPONSABLE LINGE (Page 09)                         */}
-      {/* ========================================================================= */}
-      {activeSubtab === 'laverie' && (
-        <div className="dc-laverie-card">
-          <div className="dc-laverie-header">
-            <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#00473E', margin: 0 }}>
-                Contrôle & Arbitrage Laverie — Amina
+      {/* ==================== MODAL AFFECTATION ÉQUIPE (SUGGESTIONS) ==================== */}
+      {isAssignModalOpen && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setIsAssignModalOpen(false)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 680 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+                Affecter l’équipe — {activeCmd.numero}
               </h2>
-              <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                Filet GBE001 · Recomptage réception & signalement des anomalies
-              </div>
+              <button className="cb-modal-close" onClick={() => setIsAssignModalOpen(false)}>
+                <X size={18} />
+              </button>
             </div>
-            <span className="cb-code-badge" style={{ fontSize: '0.85rem' }}>
-              SAC-GBE001-01
-            </span>
-          </div>
+            <form onSubmit={handleConfirmAssign}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
+              >
+                {isVilla && (
+                  <div className="dc-alert-strip info">
+                    <AlertTriangle size={16} />
+                    <span>
+                      <strong>Villa / Riad :</strong> Sélectionnez obligatoirement une Intervenante 1
+                      et une Intervenante 2 distincte.
+                    </span>
+                  </div>
+                )}
 
-          <div className="cb-grid-2col">
-            <div>
-              <h4 style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: '0.75rem' }}>
-                Recomptage Laverie Contradictoire
-              </h4>
-              <div className="cb-section-box">
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.85rem' }}>
-                  <span>Annoncé par Runner Youssef :</span>
-                  <strong>16 pièces</strong>
+                <div>
+                  <div className="dc-field-label">
+                    Suggestions intelligentes (Continuité · Zone · Charge)
+                  </div>
+                  {loadingSuggestions ? (
+                    <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                      Calcul des disponibilités...
+                    </div>
+                  ) : suggestions.length === 0 ? (
+                    <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                      Aucune intervenante suggérée disponible.
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.5rem',
+                        maxHeight: 260,
+                        overflowY: 'auto',
+                      }}
+                    >
+                      {suggestions.map((s) => {
+                        const sid = String(s.id);
+                        const isSel1 = assignInterv1 === sid;
+                        const isSel2 = assignInterv2 === sid;
+                        const hasConflit = !s.disponible || (s.conflits && s.conflits.length > 0);
+                        return (
+                          <div
+                            key={s.id}
+                            className={`dc-suggestion-row ${isSel1 || isSel2 ? 'selected' : ''} ${
+                              hasConflit ? 'conflict' : ''
+                            }`}
+                          >
+                            <div>
+                              <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
+                                {s.full_name} &middot; Score {s.score}
+                              </div>
+                              <div style={{ fontSize: '0.75rem', color: '#475569' }}>
+                                {s.continuite_bien} passage(s) sur ce bien &middot;{' '}
+                                {s.same_quartier || s.zone_recente ? 'Même zone' : 'Autre zone'}{' '}
+                                &middot; {s.charge_jour} mission(s) le jour J
+                                {hasConflit && (
+                                  <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                                    {' '}
+                                    &middot; Conflit / Indisponible
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button
+                                type="button"
+                                className={`dc-btn sm ${isSel1 ? 'primary' : ''}`}
+                                onClick={() => setAssignInterv1(sid)}
+                              >
+                                {isSel1 ? 'Interv. 1 ✓' : 'Interv. 1'}
+                              </button>
+                              {isVilla && (
+                                <button
+                                  type="button"
+                                  className={`dc-btn sm ${isSel2 ? 'teal' : ''}`}
+                                  onClick={() => setAssignInterv2(sid)}
+                                >
+                                  {isSel2 ? 'Interv. 2 ✓' : 'Interv. 2'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.85rem' }}>
-                  <span>Recompté par Laverie Amina :</span>
-                  <strong>16 pièces</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#15803d', fontWeight: 800 }}>
-                  <span>Écart constaté :</span>
-                  <span>0 pièce (Conforme)</span>
+
+                <div>
+                  <label className="dc-field-label">Runner Linge (optionnel si sans linge)</label>
+                  <select
+                    className="dc-select"
+                    value={assignRunner}
+                    onChange={(e) => setAssignRunner(e.target.value)}
+                  >
+                    <option value="">-- Aucun / Non modifié --</option>
+                    {runners.map((r) => (
+                      <option key={r.id} value={String(r.id)}>
+                        {r.full_name || `${r.first_name} ${r.last_name}`} ({r.email})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
+              <div className="dc-modal-footer">
+                <button
+                  type="button"
+                  className="dc-btn"
+                  onClick={() => setIsAssignModalOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn primary" disabled={actionBusy}>
+                  <CheckCircle2 size={15} /> Confirmer l’assignation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-              {/* Encadré d'Arbitrage Linge Abîmé */}
-              <div className="dc-arbitrage-box">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontWeight: 800, color: '#c2410c', fontSize: '0.85rem' }}>
-                    Signalement Linge Abîmé / Taché
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <input 
-                      type="checkbox" 
-                      id="damageToggle" 
-                      checked={damagedFeeApplied}
-                      onChange={(e) => setDamagedFeeApplied(e.target.checked)}
-                      style={{ width: '16px', height: '16px' }}
-                    />
-                    <label htmlFor="damageToggle" style={{ fontSize: '0.8rem', fontWeight: 700, color: '#9a3412' }}>
-                      Facturer 10 DH
-                    </label>
-                  </div>
-                </div>
-
-                <input 
-                  type="text" 
-                  value={damagedNote}
-                  onChange={(e) => setDamagedNote(e.target.value)}
-                  className="cb-form-input"
-                  style={{ marginTop: '0.6rem' }}
+      {/* ==================== MODAL CLÔTURE RAPIDE 4/4 ==================== */}
+      {isClotureModalOpen && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setIsClotureModalOpen(false)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 680 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+                Clôture 4/4 Photos — {activeCmd.numero}
+              </h2>
+              <button className="cb-modal-close" onClick={() => setIsClotureModalOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div
+              className="dc-modal-body"
+              style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
+            >
+              <div className="dc-photos-grid">
+                {cloturePhotos.map((url, idx) => (
+                  <AirbnbPhotoUploader
+                    key={idx}
+                    label={photoLabels[idx] || `Photo ${idx + 1}`}
+                    category="cloture"
+                    value={url}
+                    onChange={(val) =>
+                      setCloturePhotos((prev) => prev.map((p, i) => (i === idx ? val : p)))
+                    }
+                    compact
+                  />
+                ))}
+              </div>
+              <div>
+                <label className="dc-field-label">Notes de clôture</label>
+                <textarea
+                  rows={2}
+                  className="dc-textarea"
+                  value={clotureNotes}
+                  onChange={(e) => setClotureNotes(e.target.value)}
                 />
               </div>
             </div>
-
-            <div>
-              <h4 style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: '0.75rem' }}>
-                Message Pré-rédigé pour Kawtar (WhatsApp)
-              </h4>
-              <div className="dc-message-preview">
-{`Bonjour Kawtar,
-
-Lors du contrôle du filet GBE001 (Commande ${activeCmd?.numero || 'CMD-2026-0418'}), Amina signale :
-• ${damagedNote}
-• Montant linge figé : 90 DH
-
-Action recommandée : informer le client Ghali Bensouda.`}
-              </div>
-
-              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-                <button className="cb-btn-primary" style={{ flex: 1 }}>
-                  ✓ Figer le montant (90 DH)
-                </button>
-                <button className="cb-btn-secondary">
-                  Joindre photo preuve
-                </button>
-              </div>
+            <div className="dc-modal-footer">
+              <button className="dc-btn" onClick={() => setIsClotureModalOpen(false)}>
+                Fermer
+              </button>
+              <button
+                className="dc-btn primary"
+                disabled={uploadedClotureCount < 4 || actionBusy}
+                onClick={handleClotureSubmit}
+              >
+                <CheckCircle2 size={15} /> Clôturer ({uploadedClotureCount}/4)
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal Assignation Intervenante */}
-      {isAssignOpen && (
-        <div className="dc-modal-overlay">
-          <div className="dc-modal-box">
+      {/* ==================== MODAL FORCER PRIX (R.C. / ADMIN) ==================== */}
+      {isForcerPrixOpen && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setIsForcerPrixOpen(false)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
             <div className="dc-modal-header">
-              <h3 style={{ margin: 0, fontWeight: 800, fontSize: '1.1rem' }}>
-                Assigner l'Intervenante — {selectedCmd?.numero}
-              </h3>
-              <button onClick={() => setIsAssignOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Forcer le Prix — {activeCmd.numero}
+              </h2>
+              <button className="cb-modal-close" onClick={() => setIsForcerPrixOpen(false)}>
                 <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleAssign}>
-              <div className="dc-modal-body">
-                <div className="cb-form-group">
-                  <label className="cb-form-label">Intervenante Principale <span className="req">*</span></label>
-                  <select
-                    value={assignIntervenante}
-                    onChange={(e) => setAssignIntervenante(Number(e.target.value))}
+            <form onSubmit={handleForcerPrixSubmit}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div>
+                  <label className="dc-field-label">Nouveau prix ménage (DH) *</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    className="dc-input"
+                    value={forcePrixMenage}
+                    onChange={(e) => setForcePrixMenage(e.target.value)}
                     required
-                    className="cb-form-select"
-                  >
-                    <option value="">Sélectionner une intervenante...</option>
-                    {agentsList.map(a => (
-                      <option key={a.id} value={a.id}>
-                        {a.first_name} {a.last_name} — {a.zone || 'Casablanca'}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
-
-                <div className="cb-form-group">
-                  <label className="cb-form-label">Intervenante Secondaire (Optionnelle)</label>
-                  <select
-                    value={assignIntervenante2}
-                    onChange={(e) => setAssignIntervenante2(e.target.value ? Number(e.target.value) : '')}
-                    className="cb-form-select"
-                  >
-                    <option value="">Aucune</option>
-                    {agentsList.map(a => (
-                      <option key={a.id} value={a.id}>
-                        {a.first_name} {a.last_name}
-                      </option>
-                    ))}
-                  </select>
+                <div>
+                  <label className="dc-field-label">Supplément zone (DH, optionnel)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    className="dc-input"
+                    value={forceSuppZone}
+                    onChange={(e) => setForceSuppZone(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="dc-field-label">Motif obligatoire (consigné en audit) *</label>
+                  <textarea
+                    rows={3}
+                    className="dc-textarea"
+                    value={forcePrixMotif}
+                    onChange={(e) => setForcePrixMotif(e.target.value)}
+                    placeholder="Justification commerciale..."
+                    required
+                  />
                 </div>
               </div>
               <div className="dc-modal-footer">
-                <button type="button" onClick={() => setIsAssignOpen(false)} className="cb-btn-secondary">
-                  Annuler
-                </button>
-                <button type="submit" disabled={assignLoading} className="cb-btn-primary">
-                  {assignLoading ? 'Assignation...' : 'Valider l\'assignation'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Clôture Photos avec Téléversement Bucket Railway */}
-      {isClotureOpen && (
-        <div className="dc-modal-overlay">
-          <div className="dc-modal-box" style={{ maxWidth: '680px' }}>
-            <div className="dc-modal-header">
-              <h3 style={{ margin: 0, fontWeight: 800, fontSize: '1.1rem', color: '#00473e', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Camera size={20} color="#00473e" />
-                Clôture avec 4 Photos Obligatoires
-              </h3>
-              <button onClick={() => setIsClotureOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleCloture}>
-              <div className="dc-modal-body">
-                <div style={{ padding: '8px 12px', background: '#ecfdf5', borderRadius: '8px', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '0.8rem', marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <ShieldCheck size={16} color="#059669" />
-                  <span>
-                    Les photos sont téléversées directement et stockées dans le bucket cloud. 4 photos conformes sont requises pour clôturer la commande.
-                  </span>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
-                  {['Photo 1 : Salon / Séjour', 'Photo 2 : Chambre principale & Lits', 'Photo 3 : Salle de bain & Serviettes', 'Photo 4 : Cuisine & Évier'].map((label, idx) => (
-                    <AirbnbPhotoUploader
-                      key={idx}
-                      label={label}
-                      value={photos[idx] || ''}
-                      onChange={(newUrl) => {
-                        const newP = [...photos];
-                        newP[idx] = newUrl;
-                        setPhotos(newP);
-                      }}
-                      category="cloture"
-                      required
-                      compact
-                      placeholder={`Téléverser ${label.split(':')[1]?.trim() || `Photo ${idx + 1}`}`}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="dc-modal-footer">
-                <button type="button" onClick={() => setIsClotureOpen(false)} className="cb-btn-secondary">
-                  Annuler
-                </button>
-                <button type="submit" disabled={clotureLoading} className="cb-btn-primary" style={{ background: '#00473e', color: '#ffffff' }}>
-                  {clotureLoading ? 'Validation en cours...' : '✓ Valider et Clôturer la Commande'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Global Lightbox Modal */}
-      {lightboxImage && (
-        <div
-          onClick={() => setLightboxImage(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 99999,
-            background: 'rgba(0,0,0,0.85)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px'
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              position: 'relative',
-              maxWidth: '90vw',
-              maxHeight: '90vh',
-              background: '#0f172a',
-              borderRadius: '12px',
-              overflow: 'hidden',
-              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)',
-              display: 'flex',
-              flexDirection: 'column'
-            }}
-          >
-            <div
-              style={{
-                padding: '12px 16px',
-                background: '#1e293b',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                color: '#ffffff'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ImageIcon size={16} color="#00473e" />
-                <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                  {lightboxTitle || 'Visualisation de la photo'}
-                </span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <a
-                  href={lightboxImage}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ color: '#94a3b8', display: 'flex' }}
-                  title="Ouvrir dans un nouvel onglet"
-                >
-                  <ExternalLink size={16} />
-                </a>
                 <button
                   type="button"
-                  onClick={() => setLightboxImage(null)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#94a3b8',
-                    cursor: 'pointer',
-                    display: 'flex'
-                  }}
+                  className="dc-btn"
+                  onClick={() => setIsForcerPrixOpen(false)}
                 >
-                  <X size={18} />
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn amber" disabled={actionBusy}>
+                  Enregistrer le prix forcé
                 </button>
               </div>
-            </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-            <div style={{ padding: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto' }}>
-              <img
-                src={lightboxImage}
-                alt={lightboxTitle}
-                style={{
-                  maxWidth: '85vw',
-                  maxHeight: '75vh',
-                  objectFit: 'contain',
-                  borderRadius: '6px'
-                }}
-              />
+      {/* ==================== MODAL ANNULER COMMANDE ==================== */}
+      {isCancelOpen && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setIsCancelOpen(false)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Annuler la commande — {activeCmd.numero}
+              </h2>
+              <button className="cb-modal-close" onClick={() => setIsCancelOpen(false)}>
+                <X size={18} />
+              </button>
             </div>
+            <form onSubmit={handleAnnulerSubmit}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div>
+                  <label className="dc-field-label">Motif d’annulation *</label>
+                  <textarea
+                    rows={3}
+                    className="dc-textarea"
+                    value={cancelMotif}
+                    onChange={(e) => setCancelMotif(e.target.value)}
+                    required
+                  />
+                </div>
+                {canDerogerAnnulation && (
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: '0.84rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={cancelForcerHorsDelai}
+                      onChange={(e) => setCancelForcerHorsDelai(e.target.checked)}
+                    />
+                    Forcer l’annulation hors délai cut-off (R.C. / Admin)
+                  </label>
+                )}
+              </div>
+              <div className="dc-modal-footer">
+                <button type="button" className="dc-btn" onClick={() => setIsCancelOpen(false)}>
+                  Fermer
+                </button>
+                <button type="submit" className="dc-btn danger" disabled={actionBusy}>
+                  Confirmer l’annulation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL CRÉER SIGNALEMENT ==================== */}
+      {isSignalementModalOpen && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setIsSignalementModalOpen(false)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Nouveau Signalement — {activeCmd.numero}
+              </h2>
+              <button className="cb-modal-close" onClick={() => setIsSignalementModalOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateSignalement}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div>
+                  <label className="dc-field-label">Motif *</label>
+                  <select
+                    className="dc-select"
+                    value={sigMotif}
+                    onChange={(e) => setSigMotif(e.target.value as MotifSignalementCommande)}
+                  >
+                    {Object.entries(MOTIF_SIGNALEMENT_LABELS).map(([k, lbl]) => (
+                      <option key={k} value={k}>
+                        {lbl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="dc-field-label">Description détaillée *</label>
+                  <textarea
+                    rows={3}
+                    className="dc-textarea"
+                    value={sigDescription}
+                    onChange={(e) => setSigDescription(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="dc-photos-grid">
+                  <AirbnbPhotoUploader
+                    label="Photo preuve 1"
+                    category="incident"
+                    value={sigPhoto1}
+                    onChange={setSigPhoto1}
+                    compact
+                  />
+                  <AirbnbPhotoUploader
+                    label="Photo preuve 2"
+                    category="incident"
+                    value={sigPhoto2}
+                    onChange={setSigPhoto2}
+                    compact
+                  />
+                </div>
+              </div>
+              <div className="dc-modal-footer">
+                <button
+                  type="button"
+                  className="dc-btn"
+                  onClick={() => setIsSignalementModalOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn primary" disabled={actionBusy}>
+                  Enregistrer signalement
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL VALIDER REMISE EN ÉTAT (OPS) ==================== */}
+      {isValiderRemiseOpen && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setIsValiderRemiseOpen(false)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Valider Remise en État (60 DH/h)
+              </h2>
+              <button className="cb-modal-close" onClick={() => setIsValiderRemiseOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitValiderRemise}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div>
+                  <label className="dc-field-label">Nombre d’heures estimées</label>
+                  <input
+                    type="number"
+                    min={0.5}
+                    step="0.5"
+                    className="dc-input"
+                    value={remiseHeures}
+                    onChange={(e) => setRemiseHeures(e.target.value)}
+                  />
+                </div>
+                <div style={{ fontSize: '0.82rem', color: '#475569' }}>
+                  Estimation : <strong>{(Number(remiseHeures) || 0) * 60} DH</strong> (tarif horaire
+                  60 DH/h, facturé uniquement après accord écrit du client).
+                </div>
+              </div>
+              <div className="dc-modal-footer">
+                <button
+                  type="button"
+                  className="dc-btn"
+                  onClick={() => setIsValiderRemiseOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn amber" disabled={actionBusy}>
+                  Valider (Ops)
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL ACCORD ÉCRIT CLIENT ==================== */}
+      {accordTarget && (
+        <div className="dc-modal-overlay" onClick={() => setAccordTarget(null)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Accord écrit du client (WhatsApp / Email)
+              </h2>
+              <button className="cb-modal-close" onClick={() => setAccordTarget(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitAccordClient}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div>
+                  <label className="dc-field-label">Décision du client</label>
+                  <select
+                    className="dc-select"
+                    value={accordDecision}
+                    onChange={(e) => setAccordDecision(e.target.value as 'accepte' | 'refuse')}
+                  >
+                    <option value="accepte">Accepté (avec supplément 60 DH/h)</option>
+                    <option value="refuse">Refusé (intervention sans supplément)</option>
+                  </select>
+                </div>
+                {accordDecision === 'accepte' && (
+                  <div>
+                    <label className="dc-field-label">Heures acceptées (60 DH/h)</label>
+                    <input
+                      type="number"
+                      min={0.5}
+                      step="0.5"
+                      className="dc-input"
+                      value={accordHeures}
+                      onChange={(e) => setAccordHeures(e.target.value)}
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="dc-field-label">Référence écrite (message WhatsApp / Email)</label>
+                  <textarea
+                    rows={2}
+                    className="dc-textarea"
+                    placeholder="Ex: Accord client par WhatsApp le 13/11 à 14h22 pour 2h..."
+                    value={accordPreuveText}
+                    onChange={(e) => setAccordPreuveText(e.target.value)}
+                  />
+                </div>
+                <AirbnbPhotoUploader
+                  label="Capture d’écran accord écrit (optionnel si texte ci-dessus)"
+                  category="general"
+                  value={accordPreuveUrl}
+                  onChange={setAccordPreuveUrl}
+                  compact
+                />
+              </div>
+              <div className="dc-modal-footer">
+                <button type="button" className="dc-btn" onClick={() => setAccordTarget(null)}>
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn primary" disabled={actionBusy}>
+                  Enregistrer l’accord
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL ARBITRER / CLORE SIGNALEMENT ==================== */}
+      {arbitrageSig && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setArbitrageSig(null)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Arbitrer &amp; Clore Signalement
+              </h2>
+              <button className="cb-modal-close" onClick={() => setArbitrageSig(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitArbitrage}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div>
+                  <label className="dc-field-label">Décision sur la commande</label>
+                  <select
+                    className="dc-select"
+                    value={arbitrageDecision}
+                    onChange={(e) =>
+                      setArbitrageDecision(
+                        e.target.value as 'reprendre' | 'reprogrammer' | 'annuler' | 'aucune'
+                      )
+                    }
+                  >
+                    <option value="reprendre">Reprendre la commande</option>
+                    <option value="reprogrammer">Reprogrammer l’intervention</option>
+                    <option value="annuler">Annuler la commande</option>
+                    <option value="aucune">Aucune action sur le statut</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="dc-field-label">Note d’arbitrage</label>
+                  <textarea
+                    rows={3}
+                    className="dc-textarea"
+                    value={arbitrageNote}
+                    onChange={(e) => setArbitrageNote(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="dc-modal-footer">
+                <button type="button" className="dc-btn" onClick={() => setArbitrageSig(null)}>
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn primary" disabled={actionBusy}>
+                  Confirmer &amp; Clore
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL DÉCLARER OBJET TROUVÉ ==================== */}
+      {isObjetModalOpen && activeCmd && (
+        <div className="dc-modal-overlay" onClick={() => setIsObjetModalOpen(false)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Déclarer un Objet Trouvé — {activeCmd.numero}
+              </h2>
+              <button className="cb-modal-close" onClick={() => setIsObjetModalOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateObjetTrouve}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div>
+                  <label className="dc-field-label">Description de l’objet *</label>
+                  <input
+                    type="text"
+                    className="dc-input"
+                    placeholder="Ex: Chargeur MacBook blanc"
+                    value={objDesc}
+                    onChange={(e) => setObjDesc(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="dc-field-label">Pièce / Lieu exact de découverte</label>
+                  <input
+                    type="text"
+                    className="dc-input"
+                    placeholder="Ex: Table de chevet chambre principale"
+                    value={objLieu}
+                    onChange={(e) => setObjLieu(e.target.value)}
+                  />
+                </div>
+                <AirbnbPhotoUploader
+                  label="Photo prise à la découverte (avant déplacement)"
+                  category="objet_trouve"
+                  value={objPhotoDecouverte}
+                  onChange={setObjPhotoDecouverte}
+                  compact
+                />
+              </div>
+              <div className="dc-modal-footer">
+                <button
+                  type="button"
+                  className="dc-btn"
+                  onClick={() => setIsObjetModalOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn primary" disabled={actionBusy}>
+                  Enregistrer au registre
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL ACTION OBJET TROUVÉ ==================== */}
+      {objetAction && (
+        <div className="dc-modal-overlay" onClick={() => setObjetAction(null)}>
+          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="dc-modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                {objetAction.kind === 'securite'
+                  ? 'Mise en sécurité au bureau'
+                  : objetAction.kind === 'instruction'
+                  ? 'Instruction du client'
+                  : 'Restitution de l’objet'}
+              </h2>
+              <button className="cb-modal-close" onClick={() => setObjetAction(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitObjetAction}>
+              <div
+                className="dc-modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+              >
+                <div style={{ fontSize: '0.84rem', color: '#475569' }}>
+                  Objet : <strong>{objetAction.obj.description}</strong>
+                </div>
+                {objetAction.kind === 'securite' ? (
+                  <AirbnbPhotoUploader
+                    label="Photo de mise en sécurité (obligatoire)"
+                    category="objet_trouve"
+                    value={objActionPhoto}
+                    onChange={setObjActionPhoto}
+                    required
+                    compact
+                  />
+                ) : (
+                  <div>
+                    <label className="dc-field-label">
+                      {objetAction.kind === 'instruction'
+                        ? 'Instruction client *'
+                        : 'Identité de la personne ayant reçu l’objet *'}
+                    </label>
+                    <input
+                      type="text"
+                      className="dc-input"
+                      placeholder={
+                        objetAction.kind === 'instruction'
+                          ? 'Ex: Remettre au voyageur / conserver au bureau...'
+                          : 'Ex: Remis au gérant conciergerie'
+                      }
+                      value={objActionText}
+                      onChange={(e) => setObjActionText(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="dc-modal-footer">
+                <button type="button" className="dc-btn" onClick={() => setObjetAction(null)}>
+                  Annuler
+                </button>
+                <button type="submit" className="dc-btn primary" disabled={actionBusy}>
+                  Confirmer
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL LIGHTBOX ==================== */}
+      {lightboxUrl && (
+        <div
+          className="dc-modal-overlay"
+          style={{ background: 'rgba(15, 23, 42, 0.85)' }}
+          onClick={() => setLightboxUrl(null)}
+        >
+          <div style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
+            <button
+              className="cb-modal-close"
+              style={{ position: 'absolute', top: -12, right: -12 }}
+              onClick={() => setLightboxUrl(null)}
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={resolveAirbnbMediaUrl(lightboxUrl)}
+              alt="Aperçu"
+              style={{ maxWidth: '88vw', maxHeight: '85vh', borderRadius: 12 }}
+            />
           </div>
         </div>
       )}

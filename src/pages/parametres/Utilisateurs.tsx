@@ -5,7 +5,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useAuthStore } from "../../store/auth";
 import { checkPermission } from "../../utils/permissions";
-import { getUsers, createUser, updateUser, deleteUser, getRolesPermissions, updateRolesPermissions } from "../../api/client";
+import { getUsers, createUser, updateUser, deleteUser, getRolesPermissions, updateRolesPermissions, getClients } from "../../api/client";
+import type { Client } from "../../types";
 import { Eye, EyeOff, Search, ChevronDown, ChevronRight, Check, Plus, Copy, Lock } from "lucide-react";
 
 /* ─── Types ────────────────────────────────────────────────────────────────── */
@@ -20,6 +21,8 @@ interface User {
   position: string;
   city: string;
   status: Status;
+  client?: number | null;
+  clientName?: string | null;
 }
 
 interface UserFormValues {
@@ -30,6 +33,7 @@ interface UserFormValues {
   position: string;
   city: string;
   status: Status;
+  client?: number | null;
   password?: string;
 }
 
@@ -163,7 +167,18 @@ const PERMISSIONS = [
   { key: "consulter_utilisateurs", label: "Consulter les utilisateurs back-office", group: "Paramètres — Utilisateurs & Rôles" },
   { key: "creer_utilisateurs", label: "Inviter / créer un utilisateur", group: "Paramètres — Utilisateurs & Rôles" },
   { key: "parametres_globaux", label: "Gérer les rôles & permissions", group: "Paramètres — Utilisateurs & Rôles" },
-  { key: "activer_desactiver_utilisateurs", label: "Désactiver / réinitialiser un compte", group: "Paramètres — Utilisateurs & Rôles" }
+  { key: "activer_desactiver_utilisateurs", label: "Désactiver / réinitialiser un compte", group: "Paramètres — Utilisateurs & Rôles" },
+  // Airbnb & Conciergerie
+  { key: "airbnb_consulter", label: "Consulter les dossiers Airbnb & planning", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_gerer_clients_biens", label: "Gérer les clients & biens Airbnb", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_creer_commande", label: "Créer & modifier une commande Airbnb", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_forcer_prix", label: "Forcer un prix unitaire Airbnb", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_assigner_mission", label: "Assigner intervenantes & runners (IA)", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_superviser_linge", label: "Superviser le circuit linge & laverie", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_gerer_facturation", label: "Gérer la facturation & clôture mensuelle Airbnb", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_annuler_bascule", label: "Annuler une bascule mensuelle Airbnb", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_gerer_parametres", label: "Modifier les paramètres globaux Airbnb", group: "Airbnb & Conciergerie" },
+  { key: "airbnb_portail_conciergerie", label: "Accéder au portail Conciergerie", group: "Airbnb & Conciergerie" }
 ];
 
 const ROLES = [
@@ -174,6 +189,7 @@ const ROLES = [
   { key: "Responsable des Opérations", label: "Resp. Opérations" },
   { key: "Chargée des Opérations", label: "Chargée Opérations" },
   { key: "Opérationnel", label: "Opérationnel" },
+  { key: "Responsable Facturation", label: "Resp. Facturation" },
   { key: "Runner", label: "Runner / Chauffeur" },
   { key: "Responsable Linge", label: "Resp. Blanchisserie" },
   { key: "Client Conciergerie", label: "Client Conciergerie" },
@@ -209,7 +225,9 @@ const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Paramètres - Mon profil
     "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
     // Paramètres - Utilisateurs & Rôles
-    "consulter_utilisateurs", "creer_utilisateurs", "parametres_globaux", "activer_desactiver_utilisateurs"
+    "consulter_utilisateurs", "creer_utilisateurs", "parametres_globaux", "activer_desactiver_utilisateurs",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande", "airbnb_assigner_mission", "airbnb_superviser_linge", "airbnb_portail_conciergerie"
   ],
   "Responsable commercial": [
     // Tableau de bord
@@ -237,7 +255,9 @@ const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // SEO
     "rediger_blog",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande", "airbnb_forcer_prix", "airbnb_annuler_bascule", "airbnb_portail_conciergerie"
   ],
   "commercial": [
     // Tableau de bord
@@ -261,7 +281,9 @@ const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Qualité
     "consulter_retours_qualite",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande"
   ],
   "Responsable des Opérations": [
     // Tableau de bord
@@ -287,7 +309,9 @@ const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Qualité
     "consulter_retours_qualite", "generer_rapports_qualite",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_gerer_clients_biens", "airbnb_creer_commande", "airbnb_assigner_mission", "airbnb_superviser_linge"
   ],
   "Chargée des Opérations": [
     // Tableau de bord
@@ -307,11 +331,29 @@ const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     // Qualité
     "consulter_retours_qualite",
     // Paramètres - Mon profil
-    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa"
+    "consulter_infos_profil", "modifier_infos_profil", "modifier_mot_de_passe", "activer_mfa",
+    // Airbnb & Conciergerie
+    "airbnb_consulter", "airbnb_creer_commande", "airbnb_assigner_mission", "airbnb_superviser_linge"
   ],
   "Opérationnel": [
     "consulter_dashboard",
-    "consulter_demandes"
+    "consulter_demandes",
+    "airbnb_consulter"
+  ],
+  "Responsable Facturation": [
+    "consulter_clients",
+    "consulter_compte_client",
+    "consulter_factures",
+    "exporter_pdf_excel_facture",
+    "editer_facture",
+    "modifier_facture",
+    "generer_facture",
+    "envoi_facture_client",
+    "airbnb_consulter",
+    "airbnb_gerer_facturation",
+    "consulter_infos_profil",
+    "modifier_infos_profil",
+    "modifier_mot_de_passe"
   ],
   "Runner": [
     "tournees_runner",
@@ -324,6 +366,7 @@ const DEFAULT_PERMISSIONS: Record<string, string[]> = {
     "figeage_montant_linge"
   ],
   "Client Conciergerie": [
+    "airbnb_portail_conciergerie",
     "espace_conciergerie",
     "mes_calendriers",
     "commander_turnover",
@@ -545,6 +588,7 @@ const mapPositionToRole = (position: string): string => {
   if (p === 'responsable des opérations' || p === 'responsable_operations') return 'responsable_operations';
   if (p === 'chargée des opérations' || p === 'charge_operations') return 'charge_operations';
   if (p === 'opérationnel' || p === 'operationnel') return 'operationnel';
+  if (p === 'responsable facturation' || p === 'resp. facturation' || p === 'responsable_facturation') return 'responsable_facturation';
   if (p === 'runner' || p === 'runner / chauffeur') return 'runner';
   if (p === 'responsable linge' || p === 'resp. blanchisserie') return 'responsable_linge';
   if (p === 'client conciergerie') return 'client_conciergerie';
@@ -560,6 +604,7 @@ const mapRoleToPosition = (role: string): string => {
   if (r === 'responsable_operations') return 'Responsable des Opérations';
   if (r === 'charge_operations') return 'Chargée des Opérations';
   if (r === 'operationnel') return 'Opérationnel';
+  if (r === 'responsable_facturation') return 'Responsable Facturation';
   if (r === 'runner') return 'Runner';
   if (r === 'responsable_linge') return 'Responsable Linge';
   if (r === 'client_conciergerie') return 'Client Conciergerie';
@@ -576,6 +621,8 @@ const mapApiToLocalUser = (apiUser: any): User => {
     position: mapRoleToPosition(apiUser.role),
     city: apiUser.city || 'Casablanca',
     status: apiUser.is_active ? 'actif' : 'desactive',
+    client: apiUser.client ?? null,
+    clientName: apiUser.client_name ?? null,
   };
 };
 
@@ -603,25 +650,63 @@ function UserFormDialog({ open, onClose, initial, onSubmit }: {
   onSubmit: (values: UserFormValues) => void;
 }) {
   const isEdit = !!initial;
-  const blank: UserFormValues = { fullName: "", username: "", email: "", phone: "", position: ROLES[0].key, city: CITIES[0], status: "actif", password: "" };
+  const blank: UserFormValues = { fullName: "", username: "", email: "", phone: "", position: ROLES[0].key, city: CITIES[0], status: "actif", client: null, password: "" };
   const [values, setValues] = useState<UserFormValues>(blank);
   const [errors, setErrors] = useState<Partial<UserFormValues>>({});
   const [showPassword, setShowPassword] = useState(false);
   const [eyeHovered, setEyeHovered] = useState(false);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [loadingClients, setLoadingClients] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setValues(initial ? { fullName: initial.fullName, username: initial.username, email: initial.email, phone: initial.phone, position: initial.position, city: initial.city, status: initial.status, password: "" } : blank);
+      setValues(initial ? { fullName: initial.fullName, username: initial.username, email: initial.email, phone: initial.phone, position: initial.position, city: initial.city, status: initial.status, client: initial.client ?? null, password: "" } : blank);
       setErrors({});
       setShowPassword(false);
       setEyeHovered(false);
     }
   }, [open, initial]);
 
+  useEffect(() => {
+    if (!open || values.position !== "Client Conciergerie") return;
+    let active = true;
+    setLoadingClients(true);
+    getClients()
+      .then((res) => {
+        if (!active) return;
+        const raw = res.data as Client[] | { results?: Client[] };
+        const list: Client[] = Array.isArray(raw) ? raw : raw?.results || [];
+        const sorted = [...list].sort((a, b) => {
+          const aAirbnb = a.type_client_airbnb || a.trigramme ? 0 : 1;
+          const bAirbnb = b.type_client_airbnb || b.trigramme ? 0 : 1;
+          if (aAirbnb !== bAirbnb) return aAirbnb - bAirbnb;
+          const aLabel = a.display_name || a.entity_name || a.full_name || `${a.first_name} ${a.last_name}`.trim();
+          const bLabel = b.display_name || b.entity_name || b.full_name || `${b.first_name} ${b.last_name}`.trim();
+          return aLabel.localeCompare(bLabel);
+        });
+        setClients(sorted);
+      })
+      .catch((err) => {
+        console.error("Failed to fetch clients for Client Conciergerie select:", err);
+      })
+      .finally(() => {
+        if (active) setLoadingClients(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, values.position]);
+
   if (!open) return null;
 
   const set = (key: keyof UserFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setValues((v) => ({ ...v, [key]: e.target.value }));
+    setValues((v) => {
+      const nextVal = e.target.value;
+      if (key === "position" && nextVal !== "Client Conciergerie") {
+        return { ...v, position: nextVal, client: null };
+      }
+      return { ...v, [key]: nextVal };
+    });
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const email = e.target.value;
@@ -778,6 +863,29 @@ function UserFormDialog({ open, onClose, initial, onSubmit }: {
                 {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
               </select>
             </div>
+            {values.position === "Client Conciergerie" && (
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={labelStyle}>Client / Conciergerie associé (optionnel)</label>
+                <select
+                  style={inputStyle()}
+                  value={values.client ? String(values.client) : ""}
+                  onChange={(e) => setValues((v) => ({ ...v, client: e.target.value ? Number(e.target.value) : null }))}
+                  disabled={loadingClients}
+                >
+                  <option value="">
+                    {loadingClients ? "Chargement des clients..." : "Aucun client lié"}
+                  </option>
+                  {clients.map((c) => {
+                    const label = c.display_name || c.entity_name || c.full_name || `${c.first_name} ${c.last_name}`.trim();
+                    return (
+                      <option key={c.id} value={String(c.id)}>
+                        {label}{c.trigramme ? ` (${c.trigramme})` : ""}{c.type_client_airbnb === "conciergerie" ? " · Conciergerie" : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
             <div>
               <label style={labelStyle}>Ville</label>
               <select style={inputStyle()} value={values.city} onChange={set("city")}>
@@ -967,12 +1075,13 @@ export default function Utilisateurs() {
       .then((res) => {
         const matrix = res.data;
         if (matrix && Object.keys(matrix).length > 0) {
-          setPrivileges(matrix);
-          setDraftPrivileges(JSON.parse(JSON.stringify(matrix)));
-          localStorage.setItem("roles_permissions", JSON.stringify(matrix));
+          const merged = { ...DEFAULT_PERMISSIONS, ...matrix };
+          setPrivileges(merged);
+          setDraftPrivileges(JSON.parse(JSON.stringify(merged)));
+          localStorage.setItem("roles_permissions", JSON.stringify(merged));
         } else {
           const savedPriv = localStorage.getItem("roles_permissions");
-          const fallback = savedPriv ? JSON.parse(savedPriv) : DEFAULT_PERMISSIONS;
+          const fallback = savedPriv ? { ...DEFAULT_PERMISSIONS, ...JSON.parse(savedPriv) } : DEFAULT_PERMISSIONS;
           setPrivileges(fallback);
           setDraftPrivileges(JSON.parse(JSON.stringify(fallback)));
         }
@@ -980,7 +1089,7 @@ export default function Utilisateurs() {
       .catch((err) => {
         console.error("Failed to fetch roles permissions from API:", err);
         const savedPriv = localStorage.getItem("roles_permissions");
-        const fallback = savedPriv ? JSON.parse(savedPriv) : DEFAULT_PERMISSIONS;
+        const fallback = savedPriv ? { ...DEFAULT_PERMISSIONS, ...JSON.parse(savedPriv) } : DEFAULT_PERMISSIONS;
         setPrivileges(fallback);
         setDraftPrivileges(JSON.parse(JSON.stringify(fallback)));
       });
@@ -991,14 +1100,16 @@ export default function Utilisateurs() {
       const parts = values.fullName.trim().split(' ');
       const first_name = parts[0] || '';
       const last_name = parts.slice(1).join(' ') || '';
+      const roleValue = mapPositionToRole(values.position);
       const apiPayload = {
         email: values.email,
         first_name,
         last_name,
-        role: mapPositionToRole(values.position),
+        role: roleValue,
         password: values.password || '12345678',
         phone: values.phone || '',
         city: values.city || 'Casablanca',
+        client: roleValue === 'client_conciergerie' ? (values.client ?? null) : null,
       };
 
       await createUser(apiPayload);
@@ -1018,14 +1129,16 @@ export default function Utilisateurs() {
       const parts = values.fullName.trim().split(' ');
       const first_name = parts[0] || '';
       const last_name = parts.slice(1).join(' ') || '';
+      const roleValue = mapPositionToRole(values.position);
       const apiPayload = {
         email: values.email,
         first_name,
         last_name,
-        role: mapPositionToRole(values.position),
+        role: roleValue,
         is_active: values.status === 'actif',
         phone: values.phone || '',
         city: values.city || 'Casablanca',
+        client: roleValue === 'client_conciergerie' ? (values.client ?? null) : null,
       };
 
       await updateUser(editing.id, apiPayload);
@@ -1435,7 +1548,14 @@ export default function Utilisateurs() {
                           </div>
                         </div>
                       </td>
-                      <td style={{ padding: "14px 16px" }}><RoleBadge role={u.position} /></td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <RoleBadge role={u.position} />
+                        {u.clientName && (
+                          <div style={{ fontSize: 11.5, color: "#71717a", marginTop: 4 }}>
+                            Client : {u.clientName}
+                          </div>
+                        )}
+                      </td>
                       <td style={{ padding: "14px 16px", fontSize: 13.5, color: "#71717a" }}>{u.city}</td>
                       <td style={{ padding: "14px 16px" }}><StatusBadge status={u.status} /></td>
                       <td style={{ padding: "14px 16px" }}>
@@ -1632,7 +1752,7 @@ export default function Utilisateurs() {
                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                                       <span style={{ fontSize: "12px", color: "#3f3f46", fontWeight: 500, lineHeight: 1.35 }}>{p.label}</span>
                                       <span style={{ fontSize: "10.5px", color: "#71717a", background: "#f4f4f5", padding: "1px 5px", borderRadius: 4, fontWeight: 600, flexShrink: 0 }}>
-                                        {enabledRolesCount}/5
+                                        {enabledRolesCount}/{CONFIGURABLE_ROLES.length}
                                       </span>
                                     </div>
                                   </td>
@@ -1712,4 +1832,6 @@ const CONFIGURABLE_ROLES = [
   { key: "commercial", label: "Commercial", description: "Terrain commercial" },
   { key: "Responsable des Opérations", label: "Resp. Opérations", description: "Pilotage opérations" },
   { key: "Chargée des Opérations", label: "Chargée Opérations", description: "Suivi opérations" },
+  { key: "Opérationnel", label: "Opérationnel", description: "Exécution terrain" },
+  { key: "Responsable Facturation", label: "Resp. Facturation", description: "Facturation Airbnb" },
 ];
