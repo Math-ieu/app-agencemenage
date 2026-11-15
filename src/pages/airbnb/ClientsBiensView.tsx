@@ -191,7 +191,6 @@ export default function ClientsBiensView() {
   const [loading, setLoading] = useState(true);
   const [biens, setBiens] = useState<Bien[]>([]);
   const [airbnbClients, setAirbnbClients] = useState<Client[]>([]);
-  const [allCrmClients, setAllCrmClients] = useState<Client[]>([]);
   const [stats, setStats] = useState<AirbnbStats | null>(null);
   const [config, setConfig] = useState<AirbnbConfig | null>(null);
 
@@ -260,7 +259,6 @@ export default function ClientsBiensView() {
   // Create / Edit Bien Wizard state
   const [editingBien, setEditingBien] = useState<Bien | null>(null);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
-  const [showAllCrmInSelect, setShowAllCrmInSelect] = useState(false);
   const [wizClientId, setWizClientId] = useState('');
   const [wizCodePreview, setWizCodePreview] = useState('');
   const [wizTrigrammePreview, setWizTrigrammePreview] = useState('');
@@ -327,20 +325,17 @@ export default function ClientsBiensView() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [biensRes, airbnbClientsRes, allClientsRes, statsRes, cfgRes] = await Promise.all([
+      const [biensRes, airbnbClientsRes, statsRes, cfgRes] = await Promise.all([
         getBiens({ page_size: 200 }),
         getClients({ is_airbnb: 1, page_size: 200 }),
-        getClients({ page_size: 200 }),
         getBienStats().catch(() => null),
         getCurrentAirbnbConfig().catch(() => null),
       ]);
 
       const loadedBiens = extractResults<Bien>(biensRes.data);
       const abList = extractResults<Client>(airbnbClientsRes.data);
-      const allList = extractResults<Client>(allClientsRes.data);
 
       setBiens(loadedBiens);
-      setAllCrmClients(allList);
       if (statsRes?.data) setStats(statsRes.data);
       if (cfgRes?.data) setConfig(cfgRes.data);
 
@@ -348,11 +343,6 @@ export default function ClientsBiensView() {
       abList.forEach((c) => idsSet.add(c.id));
       loadedBiens.forEach((b) => {
         if (b.client) idsSet.add(b.client);
-      });
-      allList.forEach((c) => {
-        if (c.trigramme || c.type_client_airbnb || c.mode_paiement_airbnb || c.statut_airbnb || c.is_airbnb) {
-          idsSet.add(c.id);
-        }
       });
 
       const ids = Array.from(idsSet);
@@ -364,23 +354,17 @@ export default function ClientsBiensView() {
           if (r.status === 'fulfilled') {
             detailedClients.push(r.value.data);
           } else {
-            const fallback =
-              abList.find((c) => c.id === chunk[idx]) || allList.find((c) => c.id === chunk[idx]);
+            const fallback = abList.find((c) => c.id === chunk[idx]);
             if (fallback) detailedClients.push(fallback);
           }
         });
       }
 
-      setAirbnbClients((prev) => {
-        const map = new Map<number, Client>();
-        prev.forEach((c) => {
-          if (c.type_client_airbnb || c.trigramme) map.set(c.id, c);
-        });
-        detailedClients.forEach((c) => map.set(c.id, c));
-        return Array.from(map.values()).sort((a, b) =>
+      setAirbnbClients(
+        detailedClients.sort((a, b) =>
           getClientDisplayName(a).localeCompare(getClientDisplayName(b))
-        );
-      });
+        )
+      );
     } catch (err) {
       addToast(getApiErrorMessage(err, 'Erreur lors du chargement des biens et clients.'), 'error');
     } finally {
@@ -473,7 +457,6 @@ export default function ClientsBiensView() {
   const resetWizardForm = (preselectedClientId?: number) => {
     setEditingBien(null);
     setWizardStep(1);
-    setShowAllCrmInSelect(false);
     setWizClientId(preselectedClientId ? String(preselectedClientId) : '');
     setWizCodePreview('');
     setWizTrigrammePreview('');
@@ -721,7 +704,7 @@ export default function ClientsBiensView() {
       type_client_airbnb: clTypeAirbnb,
       mode_paiement_airbnb: clModePaiement,
       statut_airbnb: clStatutAirbnb,
-      date_demarrage_airbnb: clDateDemarrage || null,
+      date_demarrage_airbnb: clDateDemarrage || (!editingClient && !clTrigramme.trim() ? new Date().toISOString().slice(0, 10) : null),
       contrat_signe_airbnb: clContratSigne || Boolean(clContratUrl),
       contrat_signe_date_airbnb:
         clContratDate || (clContratSigne || clContratUrl ? new Date().toISOString().slice(0, 10) : null),
@@ -753,7 +736,6 @@ export default function ClientsBiensView() {
             getClientDisplayName(a).localeCompare(getClientDisplayName(b))
           )
         );
-        setAllCrmClients((prev) => [res.data, ...prev.filter((c) => c.id !== res.data.id)]);
         if (activeSubtab === 'wizard') {
           setWizClientId(String(res.data.id));
         }
@@ -988,11 +970,8 @@ export default function ClientsBiensView() {
   };
 
   const wizardSelectedClient = useMemo(
-    () =>
-      airbnbClients.find((c) => String(c.id) === wizClientId) ||
-      allCrmClients.find((c) => String(c.id) === wizClientId) ||
-      null,
-    [airbnbClients, allCrmClients, wizClientId]
+    () => airbnbClients.find((c) => String(c.id) === wizClientId) || null,
+    [airbnbClients, wizClientId]
   );
 
   const currentClientBiens = useMemo(
@@ -2274,7 +2253,7 @@ export default function ClientsBiensView() {
                         onChange={(e) => setWizClientId(e.target.value)}
                         disabled={Boolean(editingBien)}
                       >
-                        <option value="">-- Sélectionner un client --</option>
+                        <option value="">-- Sélectionner un client Airbnb --</option>
                         <optgroup label="Clients Airbnb">
                           {airbnbClients.map((c) => (
                             <option key={c.id} value={String(c.id)}>
@@ -2283,17 +2262,6 @@ export default function ClientsBiensView() {
                             </option>
                           ))}
                         </optgroup>
-                        {showAllCrmInSelect && (
-                          <optgroup label="Autres clients CRM">
-                            {allCrmClients
-                              .filter((c) => !airbnbClients.some((a) => a.id === c.id))
-                              .map((c) => (
-                                <option key={c.id} value={String(c.id)}>
-                                  {getClientDisplayName(c)}
-                                </option>
-                              ))}
-                          </optgroup>
-                        )}
                       </select>
                       {!editingBien && (
                         <button
@@ -2306,24 +2274,6 @@ export default function ClientsBiensView() {
                         </button>
                       )}
                     </div>
-                    {!editingBien && (
-                      <label
-                        style={{
-                          fontSize: '0.75rem',
-                          color: '#64748b',
-                          display: 'flex',
-                          gap: 6,
-                          marginTop: 4,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={showAllCrmInSelect}
-                          onChange={(e) => setShowAllCrmInSelect(e.target.checked)}
-                        />
-                        Afficher aussi tous les clients CRM existants
-                      </label>
-                    )}
                   </div>
 
                   <div className="cb-form-group">
