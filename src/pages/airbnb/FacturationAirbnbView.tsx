@@ -242,12 +242,12 @@ export function FacturationAirbnbView() {
       const [facRes, resRes, cliRes] = await Promise.all([
         getFacturesAirbnb(),
         getFacturationResume(),
-        getClients({ is_airbnb: 1, page_size: 200 }),
+        getClients({ is_airbnb: 'true', page_size: 200 }),
       ]);
       const facList = extractResults<FactureAirbnb>(facRes.data);
       setFactures(facList);
       setResume(resRes.data);
-      const cliList = extractResults<Client>(cliRes.data);
+      const cliList = extractResults<Client>(cliRes.data).filter((c) => c.is_airbnb !== false);
       setClients(cliList);
       setCalClientId((prev) => prev || (cliList[0] ? String(cliList[0].id) : ''));
 

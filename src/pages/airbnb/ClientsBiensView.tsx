@@ -327,13 +327,15 @@ export default function ClientsBiensView() {
     try {
       const [biensRes, airbnbClientsRes, statsRes, cfgRes] = await Promise.all([
         getBiens({ page_size: 200 }),
-        getClients({ is_airbnb: 1, page_size: 200 }),
+        getClients({ is_airbnb: 'true', page_size: 200 }),
         getBienStats().catch(() => null),
         getCurrentAirbnbConfig().catch(() => null),
       ]);
 
       const loadedBiens = extractResults<Bien>(biensRes.data);
-      const abList = extractResults<Client>(airbnbClientsRes.data);
+      const abList = extractResults<Client>(airbnbClientsRes.data).filter(
+        (c) => c.is_airbnb !== false
+      );
 
       setBiens(loadedBiens);
       if (statsRes?.data) setStats(statsRes.data);

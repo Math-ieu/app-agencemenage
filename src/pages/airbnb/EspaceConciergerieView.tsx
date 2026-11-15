@@ -311,9 +311,9 @@ export function EspaceConciergerieView() {
       return;
     }
     if (!isBackofficePreview) return;
-    getClients({ is_airbnb: 1, page_size: 200 })
+    getClients({ is_airbnb: 'true', page_size: 200 })
       .then((res) => {
-        const list = extractResults<Client>(res.data);
+        const list = extractResults<Client>(res.data).filter((c) => c.is_airbnb !== false);
         setPreviewClients(list);
         if (list.length > 0) {
           setSelectedClientId((prev) => prev ?? list[0].id);
@@ -942,10 +942,10 @@ export function EspaceConciergerieView() {
             value={selectedClientId ?? ''}
             onChange={(e) => setSelectedClientId(e.target.value ? Number(e.target.value) : null)}
           >
-            <option value="">-- Choisir un client --</option>
+            <option value="">-- Choisir un client Airbnb --</option>
             {previewClients.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.full_name || `${c.first_name} ${c.last_name}`}
+                {c.display_name || c.full_name || `${c.first_name} ${c.last_name}`}
                 {c.trigramme ? ` (${c.trigramme})` : ''}
                 {c.statut_airbnb === 'suspendu' ? ' [SUSPENDU]' : ''}
               </option>
