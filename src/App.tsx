@@ -18,6 +18,7 @@ import { ToastContainer } from './components/common/Toast';
 // Pages
 import Dashboard from './pages/Dashboard';
 import DemandesEnAttente from './pages/DemandesEnAttente';
+import LeadsContacts from './pages/LeadsContacts';
 import Clients from './pages/Clients';
 import Profils from './pages/Profils';
 import Historique from './pages/Historique';
@@ -247,6 +248,7 @@ export default function App() {
           <Route index element={<HomeIndexRoute />} />
           <Route path="dashboard" element={<HomeIndexRoute />} />
           <Route path="demandes" element={<PermissionRoute permission="consulter_demandes"><DemandesEnAttente /></PermissionRoute>} />
+          <Route path="leads" element={<PermissionRoute permission="consulter_demandes"><LeadsContacts /></PermissionRoute>} />
           <Route path="clients/:id" element={<PermissionRoute permission="consulter_clients"><ClientDetails /></PermissionRoute>} />
           <Route path="clients" element={<PermissionRoute permission="consulter_clients"><Clients /></PermissionRoute>} />
           <Route path="profils/:id" element={<PermissionRoute permission="consulter_agents"><ProfilDetails /></PermissionRoute>} />

@@ -1,3 +1,30 @@
+export type MarrakechStatus = "coming_soon" | "active" | "hidden";
+
+export interface MarrakechServicesConfig {
+  menage_standard: boolean;
+  grand_menage: boolean;
+  menage_airbnb: boolean;
+  fin_chantier: boolean;
+  garde_malade: boolean;
+  post_sinistre: boolean;
+  entreprises: boolean;
+  airbnb_linge: boolean;
+}
+
+export type PromoBannerAudience = "all" | "particulier" | "entreprise";
+
+export interface ActivePromoBanner {
+  campaign_id: string;
+  label: string;
+  text: string;
+  code: string;
+  cta_label: string;
+  target_url: string;
+  audience: PromoBannerAudience;
+  cities: string[];
+  services: string[];
+}
+
 export interface SiteConfig {
   id: string;
   phone_mobile_1: string;
@@ -19,5 +46,22 @@ export interface SiteConfig {
   instagram_url: string;
   tiktok_url: string;
   whatsapp_notification_numbers?: string[];
+  // Déploiement Marrakech (V3.2)
+  marrakech_status?: MarrakechStatus;
+  marrakech_services?: Partial<MarrakechServicesConfig>;
+  // Bandeau promotionnel CMS (V3.2)
+  promo_banner_enabled?: boolean;
+  promo_banner_campaign_id?: string;
+  promo_banner_label?: string;
+  promo_banner_text?: string;
+  promo_banner_code?: string;
+  promo_banner_cta_label?: string;
+  promo_banner_target_url?: string;
+  promo_banner_start_at?: string | null;
+  promo_banner_end_at?: string | null;
+  promo_banner_audience?: PromoBannerAudience;
+  promo_banner_cities?: string[];
+  promo_banner_services?: string[];
+  active_promo_banner?: ActivePromoBanner | null;
   updated_at?: string;
 }

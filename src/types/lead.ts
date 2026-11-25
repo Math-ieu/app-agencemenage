@@ -1,0 +1,45 @@
+export type ContactLeadStatus =
+  | 'nouveau'
+  | 'contacte'
+  | 'qualifie'
+  | 'converti'
+  | 'archive';
+
+export interface ContactLead {
+  id: number;
+  segment: 'entreprise' | 'particulier';
+  channel: 'b2b_quote_modal' | 'contact_form' | 'other';
+  channel_display?: string;
+  entity_name: string;
+  contact_name: string;
+  phone: string;
+  email: string;
+  city: string;
+  service: string;
+  notes: string;
+  statut: ContactLeadStatus;
+  statut_display?: string;
+  commercial_notes: string;
+  source_page: string;
+  landing_url: string;
+  utm_source: string;
+  utm_medium: string;
+  utm_campaign: string;
+  utm_content: string;
+  utm_term: string;
+  gclid: string;
+  assigned_to: number | null;
+  assigned_to_name?: string | null;
+  converted_demande: number | null;
+  converted_demande_statut?: string | null;
+  converted_at: string | null;
+  converted_by: number | null;
+  converted_by_name?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContactLeadConvertResponse {
+  lead: ContactLead;
+  demande_id: number;
+}

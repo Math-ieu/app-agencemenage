@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, ClipboardList, Users, UserCheck, History, Calendar,
+  LayoutDashboard, ClipboardList, Inbox, Users, UserCheck, History, Calendar,
   DollarSign, Star, Megaphone, Settings, LogOut, ChevronLeft, ChevronRight, Menu, X, Globe, ChevronDown, Building2
 } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store/auth';
@@ -17,6 +17,7 @@ import { NotificationBell } from './NotificationBell';
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Tableau de bord' },
   { to: '/demandes', icon: ClipboardList, label: 'Demandes en attente', badge: true },
+  { to: '/leads', icon: Inbox, label: 'Leads & Contacts' },
   { to: '/profils', icon: UserCheck, label: 'Liste des femmes de ménage' },
   { to: '/clients', icon: Users, label: 'Listing clients' },
   { to: '/historique', icon: History, label: 'Historique' },
@@ -124,7 +125,7 @@ export default function AppLayout() {
     if (item.to === '/') {
       return hasPermission(user, 'consulter_dashboard') ? item : null;
     }
-    if (item.to === '/demandes') {
+    if (item.to === '/demandes' || item.to === '/leads') {
       return hasPermission(user, 'consulter_demandes') ? item : null;
     }
     if (item.to === '/profils') {
