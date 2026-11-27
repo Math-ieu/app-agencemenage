@@ -590,11 +590,18 @@ const getIsoWeekValue = (date: Date): string => {
 };
 
 const csvCell = (value: string | number): string => {
-  const text = String(value ?? '');
-  if (text.includes(';') || text.includes('"') || text.includes('\n')) {
-    return `"${text.replace(/"/g, '""')}"`;
+  const raw = String(value ?? '');
+  const trimmed = raw.trim();
+  const safe =
+    trimmed &&
+    /^[=+\-@\t\r]/.test(raw) &&
+    !/^-?\d+(?:[.,]\d+)?$/.test(trimmed)
+      ? `'${raw}`
+      : raw;
+  if (safe.includes(';') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return text;
+  return safe;
 };
 
 const modeLabelFromCode = (value?: string): string => {
@@ -3327,6 +3334,14 @@ export default function VueGlobale() {
   }, [filteredSuiviRows]);
 
   const exportSuiviReportPdf = useCallback(() => {
+    const escapeHtml = (value: unknown): string =>
+      String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     const lines = filteredSuiviRows.map((row) => {
       const isCancelledAndProfilSeraPaye = (row.statut === 'Facturation annulée' || row.statut === 'Intervention gratuite' || row.statutPaiementUi === 'facturation_annulee' || row.statutPaiementUi === 'intervention_gratuite') && row.profilSeraPaye;
       const ttc = isCancelledAndProfilSeraPaye
@@ -3334,16 +3349,23 @@ export default function VueGlobale() {
         : row.montant;
       const paid = isCancelledAndProfilSeraPaye ? (row.reglementInterne === 'Réglé' || row.partProfilVersee ? ttc : 0) : (row.montantPaye ?? 0);
       const ecart = Number((ttc - paid).toFixed(2));
+      const ttcLabel = row.isSubscriptionSecondary
+        ? `Abonnement ${row.subscriptionRank || 2}/${row.subscriptionDenominator || 4}`
+        : (row.isSubscriptionPrimary && row.subscriptionRank === 1
+          ? `${money(ttc)} (Abonnement 1/${row.subscriptionDenominator || 4})`
+          : money(ttc));
+      const paidLabel = row.isSubscriptionSecondary ? '—' : (Math.abs(ecart) < 0.01 && paid === 0 ? '—' : money(paid));
+      const ecartLabel = row.isSubscriptionSecondary ? '—' : (Math.abs(ecart) < 0.01 ? '—' : money(ecart));
       return `<tr>
-        <td>${row.missionNo}</td>
-        <td>${row.date}</td>
-        <td>${row.client}</td>
-        <td>${row.profil}</td>
-        <td>${row.service}</td>
-        <td>${row.segment}</td>
-        <td>${row.isSubscriptionSecondary ? `Abonnement ${row.subscriptionRank || 2}/${row.subscriptionDenominator || 4}` : (row.isSubscriptionPrimary && row.subscriptionRank === 1 ? `${money(ttc)} (Abonnement 1/${row.subscriptionDenominator || 4})` : money(ttc))}</td>
-        <td>${row.isSubscriptionSecondary ? '—' : (Math.abs(ecart) < 0.01 && paid === 0 ? '—' : money(paid))}</td>
-        <td>${row.isSubscriptionSecondary ? '—' : (Math.abs(ecart) < 0.01 ? '—' : money(ecart))}</td>
+        <td>${escapeHtml(row.missionNo)}</td>
+        <td>${escapeHtml(row.date)}</td>
+        <td>${escapeHtml(row.client)}</td>
+        <td>${escapeHtml(row.profil)}</td>
+        <td>${escapeHtml(row.service)}</td>
+        <td>${escapeHtml(row.segment)}</td>
+        <td>${escapeHtml(ttcLabel)}</td>
+        <td>${escapeHtml(paidLabel)}</td>
+        <td>${escapeHtml(ecartLabel)}</td>
       </tr>`;
     }).join('');
 

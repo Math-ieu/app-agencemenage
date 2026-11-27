@@ -590,7 +590,7 @@ export const mapRoleToStorageKey = (role: string): string => {
   if (role === 'Responsable Linge') return 'Responsable Linge';
   if (role === 'Client Conciergerie') return 'Client Conciergerie';
 
-  return 'commercial';
+  return '';
 };
 
 export const getRolePermissions = (role: string): string[] => {

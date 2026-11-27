@@ -635,8 +635,6 @@ export const isMehdiHarit = (targetUser?: User | null): boolean => {
          targetUser.id === '8';
 };
 
-export const HIDDEN_BACKOFFICE_EMAILS = ['mathieuakakpodjakpata@gmail.com'];
-
 /* ─── User Form Dialog ──────────────────────────────────────────────────────── */
 const generateUsernameFromEmail = (email: string): string => {
   const base = email.split('@')[0] || "";
@@ -1058,9 +1056,7 @@ export default function Utilisateurs() {
     try {
       const response = await getUsers();
       const apiUsersList = response.data.results || response.data || [];
-      const mapped = apiUsersList
-        .filter((apiUser: any) => !HIDDEN_BACKOFFICE_EMAILS.includes((apiUser.email || '').toLowerCase()))
-        .map((apiUser: any) => mapApiToLocalUser(apiUser));
+      const mapped = apiUsersList.map((apiUser: any) => mapApiToLocalUser(apiUser));
       setUsers(mapped);
     } catch (err) {
       console.error("Error fetching backend users:", err);
@@ -1069,6 +1065,7 @@ export default function Utilisateurs() {
   };
 
   useEffect(() => {
+    if (!isSystemAdmin) return;
     fetchUsers();
 
     getRolesPermissions()
@@ -1093,9 +1090,13 @@ export default function Utilisateurs() {
         setPrivileges(fallback);
         setDraftPrivileges(JSON.parse(JSON.stringify(fallback)));
       });
-  }, []);
+  }, [isSystemAdmin]);
 
   const handleAdd = async (values: UserFormValues) => {
+    if (!values.password || values.password.length < 8) {
+      showToast("Un mot de passe d'au moins 8 caractères est obligatoire");
+      return;
+    }
     try {
       const parts = values.fullName.trim().split(' ');
       const first_name = parts[0] || '';
@@ -1106,7 +1107,7 @@ export default function Utilisateurs() {
         first_name,
         last_name,
         role: roleValue,
-        password: values.password || '12345678',
+        password: values.password,
         phone: values.phone || '',
         city: values.city || 'Casablanca',
         client: roleValue === 'client_conciergerie' ? (values.client ?? null) : null,
@@ -1316,8 +1317,7 @@ export default function Utilisateurs() {
   // Users sorting & filtering
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const visibleUsers = users.filter(u => !HIDDEN_BACKOFFICE_EMAILS.includes((u.email || '').toLowerCase()));
-    return q ? visibleUsers.filter((u) => [u.fullName, u.email, u.username, u.position, u.city].join(" ").toLowerCase().includes(q)) : visibleUsers;
+    return q ? users.filter((u) => [u.fullName, u.email, u.username, u.position, u.city].join(" ").toLowerCase().includes(q)) : users;
   }, [users, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
@@ -1368,6 +1368,44 @@ export default function Utilisateurs() {
     transition: "all 0.15s ease",
   });
 
+  if (!isSystemAdmin) {
+    return (
+      <div style={{ width: "100%", maxWidth: 1280, margin: "0 auto", padding: "clamp(16px, 3vw, 36px) clamp(12px, 3vw, 24px) 64px", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif", color: "#18181b" }}>
+        <div style={{
+          background: "#fff",
+          border: "0.5px solid #e4e4e7",
+          borderRadius: 16,
+          padding: "36px 40px",
+          maxWidth: 480,
+          textAlign: "center",
+          boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
+        }}>
+          <div style={{
+            width: 56,
+            height: 56,
+            borderRadius: "50%",
+            background: "#FEE2E2",
+            border: "0.5px solid #FCA5A5",
+            color: "#EF4444",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            margin: "0 auto 18px",
+          }}>
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0110 0v4" />
+            </svg>
+          </div>
+          <h2 style={{ fontSize: 19, fontWeight: 600, margin: "0 0 8px", color: "#18181b" }}>Accès Requis</h2>
+          <p style={{ fontSize: 14.5, color: "#71717a", margin: 0, lineHeight: 1.6 }}>
+            Vous n'etes pas autorisé à accéder à cette page.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ position: "relative", width: "100%", maxWidth: 1280, margin: "0 auto", padding: "clamp(16px, 3vw, 36px) clamp(12px, 3vw, 24px) 64px", display: "flex", flexDirection: "column", gap: 24, fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif", color: "#18181b", boxSizing: "border-box", overflowX: "hidden" }}>
       <style>{`
@@ -1380,56 +1418,7 @@ export default function Utilisateurs() {
         }
       `}</style>
 
-      {/* Admin Access Restriction Overlay */}
-      {!isSystemAdmin && (
-        <div style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 100,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "120px 24px",
-          background: "rgba(255, 255, 255, 0.45)",
-          backdropFilter: "blur(5px)",
-          borderRadius: 16,
-        }}>
-          <div style={{
-            background: "#fff",
-            border: "0.5px solid #e4e4e7",
-            borderRadius: 16,
-            padding: "36px 40px",
-            maxWidth: 480,
-            textAlign: "center",
-            boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
-            animation: "slideUp 0.3s ease-out",
-          }}>
-            <div style={{
-              width: 56,
-              height: 56,
-              borderRadius: "50%",
-              background: "#FEE2E2",
-              border: "0.5px solid #FCA5A5",
-              color: "#EF4444",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              margin: "0 auto 18px",
-            }}>
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0110 0v4" />
-              </svg>
-            </div>
-            <h2 style={{ fontSize: 19, fontWeight: 600, margin: "0 0 8px", color: "#18181b" }}>Accès Requis</h2>
-            <p style={{ fontSize: 14.5, color: "#71717a", margin: 0, lineHeight: 1.6 }}>
-              Vous n'etes pas autorisé à accéder à cette page.
-            </p>
-          </div>
-        </div>
-      )}
-
-      <div style={!isSystemAdmin ? { filter: "grayscale(100%)", opacity: 0.45, pointerEvents: "none" } : undefined}>
+      <div>
 
         {/* Dynamic Header Section */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 14 }}>

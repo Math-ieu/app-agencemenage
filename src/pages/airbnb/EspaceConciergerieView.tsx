@@ -10,6 +10,7 @@ import {
   Download,
   Home,
   Link2,
+  LogOut,
   Package,
   Plus,
   RefreshCw,
@@ -926,6 +927,16 @@ export function EspaceConciergerieView() {
             disabled={loading}
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Actualiser
+          </button>
+          <button
+            type="button"
+            className="ab-btn ab-btn--ghost"
+            onClick={async () => {
+              await useAuthStore.getState().logout();
+              window.location.href = '/login';
+            }}
+          >
+            <LogOut size={14} /> Déconnexion
           </button>
         </div>
       </div>

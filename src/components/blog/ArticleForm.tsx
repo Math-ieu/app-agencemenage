@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { getBlogPost, createBlogPost, updateBlogPost, getBlogCategories } from "@/api/client";
+import { sanitizeHtml, isSafeRichTextUrl } from "@/utils/sanitizeHtml";
 import { toast } from "sonner";
 import { generateId } from "@/lib/blog-data";
 import {
@@ -150,7 +151,7 @@ function RichTextEditor({ value, onChange }) {
 
   useEffect(() => {
     if (editorRef.current && isFirstLoad.current && value) {
-      editorRef.current.innerHTML = value;
+      editorRef.current.innerHTML = sanitizeHtml(value);
       isFirstLoad.current = false;
     }
   }, [value]);
@@ -179,7 +180,13 @@ function RichTextEditor({ value, onChange }) {
         <ToolbarBtn title="Lien" onMD={(e) => {
           e.preventDefault();
           const url = prompt("URL :");
-          if (url) exec("createLink", url);
+          if (url) {
+            if (!isSafeRichTextUrl(url, true)) {
+              toast.error("URL non autorisée. Utilisez https://, http://, mailto:, tel: ou /");
+              return;
+            }
+            exec("createLink", url.trim());
+          }
         }}><Link size={14} /></ToolbarBtn>
         <div style={{ width: 1, height: 18, background: "#e2e8f0", margin: "0 4px" }} />
         <ToolbarBtn title="Annuler" onMD={(e) => { e.preventDefault(); exec("undo"); }}><Undo size={14} /></ToolbarBtn>
@@ -519,7 +526,7 @@ export default function ArticleForm() {
               </div>
               <h2 style={{ margin: "0 0 8px", fontSize: 24, fontWeight: 700, color: "#0f172a" }}>{form.title || "Sans titre"}</h2>
               {form.excerpt && <p style={{ color: "#64748b", marginBottom: 20, fontSize: 16 }}>{form.excerpt}</p>}
-              <div style={{ fontSize: 15, lineHeight: 1.8, color: "#334155" }} dangerouslySetInnerHTML={{ __html: form.content || "<p style='color:#94a3b8'>Aucun contenu.</p>" }} />
+              <div style={{ fontSize: 15, lineHeight: 1.8, color: "#334155" }} dangerouslySetInnerHTML={{ __html: sanitizeHtml(form.content) || "<p style='color:#94a3b8'>Aucun contenu.</p>" }} />
             </div>
 
             {/* Recommended Services Preview */}

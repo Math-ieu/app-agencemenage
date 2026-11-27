@@ -2772,6 +2772,21 @@ export default function LesSuivis() {
         'Solde final',
       ];
 
+      const sanitizeCsvCell = (value: unknown): string => {
+        const raw = String(value ?? '');
+        const trimmed = raw.trim();
+        const safe =
+          trimmed &&
+          /^[=+\-@\t\r]/.test(raw) &&
+          !/^-?\d+(?:[.,]\d+)?$/.test(trimmed)
+            ? `'${raw}`
+            : raw;
+        if (safe.includes(';') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+          return `"${safe.replace(/"/g, '""')}"`;
+        }
+        return safe;
+      };
+
       const rows = groupedProfiles.map((item) => {
         const solde = item.agenceDoitProfil - item.profilDoitAgence;
         let soldeText = '0,00 DH';
@@ -2787,17 +2802,19 @@ export default function LesSuivis() {
         ];
       });
 
-      const csvContent =
-        'data:text/csv;charset=utf-8,\uFEFF' +
-        [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
+      const csvBody =
+        '\uFEFF' +
+        [headers.map(sanitizeCsvCell).join(';'), ...rows.map((e) => e.map(sanitizeCsvCell).join(';'))].join('\n');
 
-      const encodedUri = encodeURI(csvContent);
+      const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+      const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
+      link.setAttribute('href', blobUrl);
       link.setAttribute('download', `recapitulatif_par_profil_${getISODateLocal(new Date())}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
       return;
     }
     const headers = [
@@ -2873,20 +2890,52 @@ export default function LesSuivis() {
       ];
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
+    const sanitizeCsvCell = (value: unknown): string => {
+      const raw = String(value ?? '');
+      const trimmed = raw.trim();
+      const safe =
+        trimmed &&
+        /^[=+\-@\t\r]/.test(raw) &&
+        !/^-?\d+(?:[.,]\d+)?$/.test(trimmed)
+          ? `'${raw}`
+          : raw;
+      if (safe.includes(';') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+        return `"${safe.replace(/"/g, '""')}"`;
+      }
+      return safe;
+    };
 
-    const encodedUri = encodeURI(csvContent);
+    const csvBody =
+      '\uFEFF' +
+      [headers.map(sanitizeCsvCell).join(';'), ...rows.map((e) => e.map(sanitizeCsvCell).join(';'))].join('\n');
+
+    const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', blobUrl);
     link.setAttribute('download', `suivi_dus_agence_profils_${getISODateLocal(new Date())}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   const exportCommerciauxCsv = () => {
+    const sanitizeCsvCell = (value: unknown): string => {
+      const raw = String(value ?? '');
+      const trimmed = raw.trim();
+      const safe =
+        trimmed &&
+        /^[=+\-@\t\r]/.test(raw) &&
+        !/^-?\d+(?:[.,]\d+)?$/.test(trimmed)
+          ? `'${raw}`
+          : raw;
+      if (safe.includes(';') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+        return `"${safe.replace(/"/g, '""')}"`;
+      }
+      return safe;
+    };
+
     const headers = ['Rang', 'Commercial', "Chiffre d'affaires réalisé", 'Taux de contribution (%)', 'Commission agence'];
 
     const rows = commercialPerformance.ranking.map((item, idx) => [
@@ -2897,17 +2946,19 @@ export default function LesSuivis() {
       `${item.commission.toFixed(2)} DH`,
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
+    const csvBody =
+      '\uFEFF' +
+      [headers.map(sanitizeCsvCell).join(';'), ...rows.map((e) => e.map(sanitizeCsvCell).join(';'))].join('\n');
 
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', blobUrl);
     link.setAttribute('download', `suivi_commerciaux_${getISODateLocal(new Date())}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   if (!canSeeDus && !canSeeCommerciaux) {

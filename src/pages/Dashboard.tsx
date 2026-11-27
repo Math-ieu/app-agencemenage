@@ -473,11 +473,25 @@ export default function Dashboard() {
   const [operationsOfficers, setOperationsOfficers] = useState<User[]>([]);
   const [readNotesVersion, setReadNotesVersion] = useState(0);
 
+  const hashNoteFingerprint = (content: string): string => {
+    const normalized = content.trim();
+    let h1 = 0x811c9dc5;
+    let h2 = 0x811c9dc5;
+    for (let i = 0; i < normalized.length; i++) {
+      const ch = normalized.charCodeAt(i);
+      h1 ^= ch;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= (ch ^ (i & 0xff));
+      h2 = Math.imul(h2, 0x01000193);
+    }
+    return `fnv1a:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}:${normalized.length}`;
+  };
+
   const markNoteAsRead = (demandeId: number, type: 'commercial' | 'operationnel', noteContent?: string) => {
     if (!noteContent || !noteContent.trim()) return;
     try {
       const key = `note_read_${user?.id || 'default'}_${demandeId}_${type}`;
-      localStorage.setItem(key, noteContent.trim());
+      localStorage.setItem(key, hashNoteFingerprint(noteContent));
       setReadNotesVersion(v => v + 1);
     } catch (e) {
       console.error('Error saving read note state:', e);
@@ -490,7 +504,7 @@ export default function Dashboard() {
     try {
       const key = `note_read_${user?.id || 'default'}_${demandeId}_${type}`;
       const stored = localStorage.getItem(key);
-      return stored !== noteContent.trim();
+      return stored !== hashNoteFingerprint(noteContent);
     } catch {
       return false;
     }

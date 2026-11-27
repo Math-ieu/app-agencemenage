@@ -122,7 +122,22 @@ export const AirbnbPhotoUploader: React.FC<AirbnbPhotoUploaderProps> = ({
   };
 
   const handleApplyUrl = () => {
-    onChange(urlDraft.trim());
+    const candidate = urlDraft.trim();
+    if (!candidate) {
+      onChange('');
+      setUploadError(null);
+      return;
+    }
+    const lower = candidate.toLowerCase();
+    const isSafe =
+      lower.startsWith('https://') ||
+      lower.startsWith('http://') ||
+      (candidate.startsWith('/') && !candidate.startsWith('//'));
+    if (!isSafe) {
+      setUploadError('URL invalide. Utilisez une URL https://, http:// ou un chemin relatif /...');
+      return;
+    }
+    onChange(candidate);
     setUploadError(null);
   };
 

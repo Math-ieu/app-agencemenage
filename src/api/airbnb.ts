@@ -633,13 +633,17 @@ export function resolveAirbnbMediaUrl(url?: string | null): string {
   if (!url) return '';
   const trimmed = String(url).trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+  for (let i = 0; i < trimmed.length; i++) {
+    if (trimmed.charCodeAt(i) < 32) return '';
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('https://') || lower.startsWith('http://') || lower.startsWith('blob:')) {
     return trimmed;
   }
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return `${API_URL.replace(/\/+$/, '')}${trimmed}`;
   }
-  return trimmed;
+  return '';
 }
 
 export function extractResults<T>(data: any): T[] {

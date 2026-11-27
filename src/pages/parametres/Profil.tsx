@@ -3,7 +3,8 @@
  * Page Paramètres > Mon Profil
  */
 import React, { useState, useEffect, CSSProperties } from "react";
-import { getMe, updateMe, changePassword, logout } from "../../api/client";
+import { getMe, updateMe, changePassword } from "../../api/client";
+import { useAuthStore } from "../../store/auth";
 import { useToast } from "@/hooks/use-toast";
 
 // Lucide Icons
@@ -362,7 +363,11 @@ export default function Profil() {
   };
 
   const handleLogout = async () => {
-    try { await logout(); } finally { window.location.reload(); }
+    try {
+      await useAuthStore.getState().logout();
+    } finally {
+      window.location.href = '/login';
+    }
   };
 
   const initials = user

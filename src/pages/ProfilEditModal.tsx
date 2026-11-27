@@ -148,14 +148,24 @@ export default function AddProfileModal({ onClose, onSuccess, initialAgent }: Pr
     }
 
     try {
-      const saved = localStorage.getItem(DRAFT_PROFILE_KEY);
+      localStorage.removeItem(DRAFT_PROFILE_KEY);
+      const saved = sessionStorage.getItem(DRAFT_PROFILE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object' && parsed.formData) {
+          const {
+            cin: _cin,
+            birth_date: _birthDate,
+            phone: _phone,
+            whatsapp: _whatsapp,
+            health_issues: _healthIssues,
+            recruiter_notes: _recruiterNotes,
+            ...safeSavedFormData
+          } = parsed.formData;
           return {
             formData: {
               ...DEFAULT_FORM_DATA,
-              ...parsed.formData,
+              ...safeSavedFormData,
               categorie: (parsed.formData?.categorie === 'interne' || parsed.formData?.categorie === 'externe')
                 ? parsed.formData.categorie
                 : 'externe',
@@ -168,7 +178,7 @@ export default function AddProfileModal({ onClose, onSuccess, initialAgent }: Pr
         }
       }
     } catch (e) {
-      console.error('Failed to load profile draft from localStorage', e);
+      console.error('Failed to load profile draft from sessionStorage', e);
     }
 
     return {
@@ -219,18 +229,28 @@ export default function AddProfileModal({ onClose, onSuccess, initialAgent }: Pr
   });
   const [clearedFiles, setClearedFiles] = useState<Record<string, boolean>>({});
 
-  // Auto-save draft in localStorage for new profile creation
+  // Auto-save draft in sessionStorage (excluding sensitive PII & health fields)
   useEffect(() => {
     if (!isEditing) {
       try {
-        localStorage.setItem(DRAFT_PROFILE_KEY, JSON.stringify({
-          formData,
+        localStorage.removeItem(DRAFT_PROFILE_KEY);
+        const {
+          cin: _cin,
+          birth_date: _birthDate,
+          phone: _phone,
+          whatsapp: _whatsapp,
+          health_issues: _healthIssues,
+          recruiter_notes: _recruiterNotes,
+          ...safeFormData
+        } = formData;
+        sessionStorage.setItem(DRAFT_PROFILE_KEY, JSON.stringify({
+          formData: safeFormData,
           sameAsPhone,
           experiences,
           activePhoto,
         }));
       } catch (e) {
-        console.error('Failed to save profile draft to localStorage', e);
+        console.error('Failed to save profile draft to sessionStorage', e);
       }
     }
   }, [formData, sameAsPhone, experiences, activePhoto, isEditing]);
@@ -264,6 +284,7 @@ export default function AddProfileModal({ onClose, onSuccess, initialAgent }: Pr
   const handleClearDraft = () => {
     if (window.confirm('Voulez-vous vraiment effacer la saisie et recommencer ?')) {
       localStorage.removeItem(DRAFT_PROFILE_KEY);
+      sessionStorage.removeItem(DRAFT_PROFILE_KEY);
       setFormData({
         ...DEFAULT_FORM_DATA,
         registration_date: new Date().toISOString().split('T')[0],
@@ -379,6 +400,7 @@ export default function AddProfileModal({ onClose, onSuccess, initialAgent }: Pr
       } else {
         await createAgent(data as any);
         localStorage.removeItem(DRAFT_PROFILE_KEY);
+        sessionStorage.removeItem(DRAFT_PROFILE_KEY);
         addToast('Profil ajouté avec succès !', 'success');
       }
       onSuccess();

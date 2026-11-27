@@ -2245,7 +2245,7 @@ export default function DemandesEnAttente() {
                       📞 {d.client_phone || d.formulaire_data?.whatsapp_phone || 'Non renseigné'}
                       {d.source === 'backoffice' && <span className="badge badge-orange ms-1" style={{ fontSize: '9px', padding: '0px 4px' }}>BO</span>}
                     </a>
-                    <a href={`https://wa.me/${(d.client_whatsapp || d.formulaire_data?.whatsapp_phone || d.client_phone || '').replace(/\+/g, '')}`} target="_blank" rel="noreferrer" className="mobile-contact-link mobile-wa-link">📱 WhatsApp</a>
+                    <a href={`https://wa.me/${(d.client_whatsapp || d.formulaire_data?.whatsapp_phone || d.client_phone || '').replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="mobile-contact-link mobile-wa-link">📱 WhatsApp</a>
                   </div>
                 </div>
 

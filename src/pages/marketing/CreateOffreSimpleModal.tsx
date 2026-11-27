@@ -60,9 +60,10 @@ export function CreateOffreSimpleModal({ form, setForm, onClose, onSubmit }: Pro
 
   const generateRandomCode = () => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const values = crypto.getRandomValues(new Uint32Array(8));
     let result = '';
     for (let i = 0; i < 8; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
+      result += chars.charAt(values[i] % chars.length);
     }
     setForm((prev) => ({ ...prev, code_promo: result }));
   };

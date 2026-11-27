@@ -5,7 +5,6 @@ import { renderSubscriptionPlanningPDF } from './devis-planning-pdf';
 const formatNumber = (n: number): string => {
   return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 };
-import 'jspdf-autotable';
 
 interface DevisGestion360Data {
   numDevis: string;

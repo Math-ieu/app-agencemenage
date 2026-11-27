@@ -2,6 +2,16 @@ import axios from 'axios';
 
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
+if (
+  import.meta.env.PROD &&
+  API_URL.startsWith('http://') &&
+  typeof window !== 'undefined' &&
+  window.location.hostname !== 'localhost' &&
+  window.location.hostname !== '127.0.0.1'
+) {
+  console.error('Configuration invalide : API_URL HTTP non chiffrée détectée en production.');
+}
+
 export const apiClient = axios.create({
   baseURL: API_URL,
   withCredentials: true,
@@ -13,9 +23,53 @@ export const apiClient = axios.create({
 let isRefreshing = false;
 let failedQueue: Array<{ resolve: (value?: unknown) => void; reject: (err: unknown) => void }> = [];
 
+let csrfTokenCache: string | null = null;
+let csrfFetchPromise: Promise<string | null> | null = null;
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) return null;
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+async function ensureCsrfToken(): Promise<string | null> {
+  const fromCookie = readCookie('csrftoken');
+  if (fromCookie) {
+    csrfTokenCache = fromCookie;
+    return fromCookie;
+  }
+  if (csrfTokenCache) {
+    return csrfTokenCache;
+  }
+  if (!csrfFetchPromise) {
+    csrfFetchPromise = axios
+      .get(`${API_URL}/api/auth/csrf/`, { withCredentials: true })
+      .then((res) => {
+        const token = res.data?.csrfToken || readCookie('csrftoken') || null;
+        if (token) csrfTokenCache = token;
+        return token;
+      })
+      .catch(() => null)
+      .finally(() => {
+        csrfFetchPromise = null;
+      });
+  }
+  return csrfFetchPromise;
+}
+
 const pendingRequests = new Set<string>();
 
-const getRequestKey = (config: any) => {
+const getRequestKey = (config: any): string | null => {
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    return null;
+  }
   const method = config.method || '';
   const url = config.url || '';
   const data = typeof config.data === 'string' ? config.data : JSON.stringify(config.data || '');
@@ -23,20 +77,32 @@ const getRequestKey = (config: any) => {
   return `${method}:${url}:${data}:${params}`;
 };
 
-apiClient.interceptors.request.use((config) => {
-  if (config.method === 'get') {
-    config.params = { ...config.params, _t: Date.now() };
+apiClient.interceptors.request.use(async (config) => {
+  const method = (config.method || 'get').toLowerCase();
+  if (method === 'get' || method === 'head' || method === 'options') {
+    if (method === 'get') {
+      config.params = { ...config.params, _t: Date.now() };
+    }
   } else {
+    config.headers = config.headers || {};
+    config.headers['X-Requested-With'] = 'XMLHttpRequest';
+    const csrfToken = await ensureCsrfToken();
+    if (csrfToken) {
+      config.headers['X-CSRFToken'] = csrfToken;
+    }
+
     // Non-GET requests (POST, PUT, PATCH, DELETE):
     const key = getRequestKey(config);
-    if (pendingRequests.has(key)) {
-      // Cancel duplicate concurrent requests
-      const source = axios.CancelToken.source();
-      config.cancelToken = source.token;
-      source.cancel('duplicate_request');
-    } else {
-      pendingRequests.add(key);
-      (config as any)._dedupKey = key;
+    if (key !== null) {
+      if (pendingRequests.has(key)) {
+        // Cancel duplicate concurrent requests
+        const source = axios.CancelToken.source();
+        config.cancelToken = source.token;
+        source.cancel('duplicate_request');
+      } else {
+        pendingRequests.add(key);
+        (config as any)._dedupKey = key;
+      }
     }
   }
   return config;
@@ -56,6 +122,9 @@ apiClient.interceptors.response.use(
     if (key) {
       pendingRequests.delete(key);
     }
+    if (response.data && typeof response.data === 'object' && typeof response.data.csrf_token === 'string') {
+      csrfTokenCache = response.data.csrf_token;
+    }
     return response;
   },
   async (error) => {
@@ -70,6 +139,23 @@ apiClient.interceptors.response.use(
     }
 
     const originalRequest = error.config;
+    if (
+      error.response?.status === 403 &&
+      originalRequest &&
+      !originalRequest._csrfRetry &&
+      typeof error.response?.data?.detail === 'string' &&
+      error.response.data.detail.toLowerCase().includes('csrf')
+    ) {
+      originalRequest._csrfRetry = true;
+      csrfTokenCache = null;
+      const freshCsrf = await ensureCsrfToken();
+      if (freshCsrf) {
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers['X-CSRFToken'] = freshCsrf;
+        return apiClient(originalRequest);
+      }
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       if (originalRequest.url?.includes('/api/auth/login') || originalRequest.url?.includes('/api/auth/refresh')) {
         return Promise.reject(error);
@@ -87,11 +173,26 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        await axios.post(`${API_URL}/api/auth/refresh/`, {}, { withCredentials: true });
+        const csrfToken = await ensureCsrfToken();
+        const refreshRes = await axios.post(
+          `${API_URL}/api/auth/refresh/`,
+          {},
+          {
+            withCredentials: true,
+            headers: {
+              'X-Requested-With': 'XMLHttpRequest',
+              ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}),
+            },
+          }
+        );
+        if (refreshRes.data?.csrf_token) {
+          csrfTokenCache = refreshRes.data.csrf_token;
+        }
         processQueue(null);
         return apiClient(originalRequest);
       } catch (err) {
         processQueue(err);
+        csrfTokenCache = null;
         localStorage.removeItem('auth-storage');
         window.location.href = '/login';
         return Promise.reject(err);
@@ -109,7 +210,10 @@ export default apiClient;
 export const login = (email: string, password: string) =>
   apiClient.post('/api/auth/login/', { email, password });
 
-export const logout = () => apiClient.post('/api/auth/logout/');
+export const logout = () =>
+  apiClient.post('/api/auth/logout/').finally(() => {
+    csrfTokenCache = null;
+  });
 
 export const getMe = () => apiClient.get('/api/auth/me/');
 
@@ -219,10 +323,23 @@ export const sendWhatsApp = (
  * Ne passe jamais par le chemin physique du fichier.
  * Retourne un blob URL utilisable dans un <iframe> ou <img>.
  */
+const DANGEROUS_BLOB_MIME_PREFIXES = [
+  'text/html',
+  'image/svg+xml',
+  'application/xhtml+xml',
+  'application/javascript',
+  'text/javascript',
+  'text/xml',
+  'application/xml',
+];
+
 export const fetchSecureDocBlob = async (downloadUrl: string): Promise<{ blobUrl: string; mimeType: string }> => {
   const response = await apiClient.get(downloadUrl, { responseType: 'blob' });
   const contentType = response.headers['content-type'];
-  const mimeType = typeof contentType === 'string' ? contentType : 'application/octet-stream';
+  const mimeType = (typeof contentType === 'string' ? contentType : 'application/octet-stream').toLowerCase();
+  if (DANGEROUS_BLOB_MIME_PREFIXES.some((prefix) => mimeType.includes(prefix))) {
+    throw new Error(`Type de contenu non autorisé pour la prévisualisation : ${mimeType}`);
+  }
   const blobUrl = URL.createObjectURL(response.data);
   return { blobUrl, mimeType };
 };

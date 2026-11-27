@@ -809,9 +809,18 @@ export default function ProfilDetails() {
   const handleDownload = async (url: string, baseName?: string) => {
     if (!url) return;
     try {
-      // Si c'est une URL absolue externe, on l'ouvre directement
-      if (url.startsWith('http') && !url.includes(window.location.hostname) && !url.includes('localhost')) {
-        window.open(url, '_blank');
+      const parsed = new URL(url, window.location.origin);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return;
+      }
+      const host = parsed.hostname.toLowerCase();
+      const isLocalOrSameOrigin =
+        host === window.location.hostname.toLowerCase() ||
+        host === 'localhost' ||
+        host === '127.0.0.1';
+      // Si c'est une URL absolue externe, on l'ouvre directement de manière sécurisée
+      if ((url.startsWith('http://') || url.startsWith('https://')) && !isLocalOrSameOrigin) {
+        window.open(parsed.toString(), '_blank', 'noopener,noreferrer');
         return;
       }
       const { blobUrl, mimeType } = await fetchSecureDocBlob(url);
@@ -836,7 +845,9 @@ export default function ProfilDetails() {
     } catch (err) {
       console.error('Download error:', err);
       const finalUrl = (url.startsWith('/') && !url.startsWith('//')) ? `${API_URL}${url}` : url;
-      window.open(finalUrl, '_blank');
+      if (finalUrl.startsWith('http://') || finalUrl.startsWith('https://')) {
+        window.open(finalUrl, '_blank', 'noopener,noreferrer');
+      }
     }
   };
 
