@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/auth';
-import { getMe, getRolesPermissions } from './api/client';
+import { getRolesPermissions } from './api/client';
 import {
   hasPermission,
   normalizeRole,
@@ -158,40 +158,21 @@ const FinanceIndexRedirect = () => {
 };
 
 export default function App() {
-  const { isAuthenticated, setAuth } = useAuthStore();
+  const { isAuthenticated } = useAuthStore();
 
   useEffect(() => {
-    if (!isAuthenticated || window.location.pathname === '/login') {
-      return;
+    if (isAuthenticated && window.location.pathname !== '/login') {
+      getRolesPermissions()
+        .then((res) => {
+          if (res.data) {
+            localStorage.setItem('roles_permissions', JSON.stringify(res.data));
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to sync roles permissions from API:', err);
+        });
     }
-    let active = true;
-    getMe()
-      .then((meRes) => {
-        if (!active) return;
-        if (meRes.data) {
-          setAuth(meRes.data);
-        }
-        return getRolesPermissions();
-      })
-      .then((res) => {
-        if (!active || !res) return;
-        if (res.data) {
-          localStorage.setItem('roles_permissions', JSON.stringify(res.data));
-        }
-      })
-      .catch((err) => {
-        const statusCode = err?.response?.status;
-        if (statusCode === 401 || statusCode === 403) {
-          useAuthStore.getState().logout();
-          return;
-        }
-        console.error('Failed to revalidate session or roles permissions from API:', err);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isAuthenticated, setAuth]);
+  }, [isAuthenticated]);
 
   return (
     <BrowserRouter>

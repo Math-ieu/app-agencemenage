@@ -48,19 +48,8 @@ export default function LoginPage() {
       } else {
         navigate('/');
       }
-    } catch (err: any) {
-      const status = err?.response?.status;
-      if (!err?.response) {
-        setError('Impossible de joindre le serveur API.');
-      } else if (status === 429) {
-        setError('Trop de tentatives de connexion. Veuillez patienter une minute.');
-      } else if (status >= 500) {
-        setError('Erreur serveur lors de la connexion. Vérifiez les logs / migrations API.');
-      } else if (status === 400 || status === 401) {
-        setError('Identifiants incorrects.');
-      } else {
-        setError('Erreur lors de la connexion.');
-      }
+    } catch {
+      setError('Identifiants incorrects.');
     } finally {
       setLoading(false);
     }
