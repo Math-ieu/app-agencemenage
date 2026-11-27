@@ -635,6 +635,8 @@ export const isMehdiHarit = (targetUser?: User | null): boolean => {
          targetUser.id === '8';
 };
 
+export const HIDDEN_BACKOFFICE_EMAILS = ['mathieuakakpodjakpata@gmail.com'];
+
 /* ─── User Form Dialog ──────────────────────────────────────────────────────── */
 const generateUsernameFromEmail = (email: string): string => {
   const base = email.split('@')[0] || "";
@@ -1056,7 +1058,9 @@ export default function Utilisateurs() {
     try {
       const response = await getUsers();
       const apiUsersList = response.data.results || response.data || [];
-      const mapped = apiUsersList.map((apiUser: any) => mapApiToLocalUser(apiUser));
+      const mapped = apiUsersList
+        .filter((apiUser: any) => !HIDDEN_BACKOFFICE_EMAILS.includes((apiUser.email || '').toLowerCase()))
+        .map((apiUser: any) => mapApiToLocalUser(apiUser));
       setUsers(mapped);
     } catch (err) {
       console.error("Error fetching backend users:", err);
@@ -1317,7 +1321,8 @@ export default function Utilisateurs() {
   // Users sorting & filtering
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? users.filter((u) => [u.fullName, u.email, u.username, u.position, u.city].join(" ").toLowerCase().includes(q)) : users;
+    const visibleUsers = users.filter(u => !HIDDEN_BACKOFFICE_EMAILS.includes((u.email || '').toLowerCase()));
+    return q ? visibleUsers.filter((u) => [u.fullName, u.email, u.username, u.position, u.city].join(" ").toLowerCase().includes(q)) : visibleUsers;
   }, [users, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
