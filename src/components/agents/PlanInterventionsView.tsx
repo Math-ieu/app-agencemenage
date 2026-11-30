@@ -145,7 +145,7 @@ export default function PlanInterventionsView() {
     try {
       const [demandesRes, agentsRes] = await Promise.all([
         getDemandes({ no_page: 'true' }).catch(() => ({ data: [] })),
-        getAgents({ no_page: 'true' }).catch(() => ({ data: [] })),
+        getAgents({ no_page: 'true', include_desactive: 'true' }).catch(() => ({ data: [] })),
       ]);
 
       const rawDemandes = Array.isArray(demandesRes?.data?.results)

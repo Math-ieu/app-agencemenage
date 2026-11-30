@@ -396,12 +396,22 @@ export default function AddProfileModal({ onClose, onSuccess, initialAgent }: Pr
 
       if (isEditing && initialAgent) {
         await updateAgent(initialAgent.id, data as any);
-        addToast('Profil mis à jour avec succès !', 'success');
+        if (formData.statut === 'desactive' && initialAgent.statut !== 'desactive') {
+          addToast('Profil désactivé et déplacé dans « Comptes désactivés ».', 'success');
+        } else if (formData.statut !== 'desactive' && initialAgent.statut === 'desactive') {
+          addToast('Profil réactivé avec succès !', 'success');
+        } else {
+          addToast('Profil mis à jour avec succès !', 'success');
+        }
       } else {
         await createAgent(data as any);
         localStorage.removeItem(DRAFT_PROFILE_KEY);
         sessionStorage.removeItem(DRAFT_PROFILE_KEY);
-        addToast('Profil ajouté avec succès !', 'success');
+        if (formData.statut === 'desactive') {
+          addToast('Profil ajouté dans « Comptes désactivés ».', 'success');
+        } else {
+          addToast('Profil ajouté avec succès !', 'success');
+        }
       }
       onSuccess();
     } catch (err: any) {
@@ -592,7 +602,22 @@ export default function AddProfileModal({ onClose, onSuccess, initialAgent }: Pr
             <div className="form-grid grid-cols-2">
               <div className="form-group">
                 <label>Statut du profil</label>
-                <select value={formData.statut} onChange={e => setFormData({ ...formData, statut: e.target.value })} className="form-select">
+                <select
+                  value={formData.statut}
+                  onChange={e => {
+                    const nextStatut = e.target.value;
+                    const unavailableStatuses = ['blacklist', 'stand_by', 'en_conge', 'malade', 'desactive'];
+                    const nextDispo = unavailableStatuses.includes(nextStatut)
+                      ? 'non_disponible'
+                      : (initialAgent?.disponibilite_intervention === 'occupee' ? 'occupee' : 'disponible');
+                    setFormData({
+                      ...formData,
+                      statut: nextStatut,
+                      disponibilite_intervention: nextDispo,
+                    });
+                  }}
+                  className="form-select"
+                >
                   {STATUT_PROFIL_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </div>

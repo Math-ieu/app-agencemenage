@@ -1432,7 +1432,7 @@ export default function LesSuivis() {
     try {
       let page = 1;
       while (true) {
-        const res = await getAgents({ ordering: '-created_at', page });
+        const res = await getAgents({ ordering: '-created_at', page, include_desactive: 'true' });
         const rows = Array.isArray(res.data?.results) ? res.data.results : Array.isArray(res.data) ? res.data : [];
         agents.push(...rows);
         if (!res.data?.next || rows.length === 0) break;

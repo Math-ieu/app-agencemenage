@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   getAgent, getMissions, getFeedbacks,
-  updateAgent, fetchSecureDocBlob, getDemandes, sendProfilToDemande,
+  updateAgent, deleteAgent, fetchSecureDocBlob, getDemandes, sendProfilToDemande,
   getAgentHistory, getDemandesHistorique, API_URL
 } from '../api/client';
 import { decodeId, encodeId } from '../utils/obfuscation';
@@ -10,7 +10,7 @@ import {
   ChevronDown, User, FileText,
   MessageSquare, History, ArrowLeft,
   Download, Eye, Star, Briefcase, ShieldAlert, CheckCircle,
-  ClipboardCheck, Search, Send, PlusCircle, Image, Pause
+  ClipboardCheck, Search, Send, PlusCircle, Image, Pause, RotateCcw, Trash2
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { renderStatusBadge, renderPaymentStatusBadge } from '../utils/statusUtils';
@@ -200,6 +200,8 @@ export default function ProfilDetails() {
   const [showStandbyModal, setShowStandbyModal] = useState(false);
   const [standbyDays, setStandbyDays] = useState(7);
   const [showResumeConfirm, setShowResumeConfirm] = useState(false);
+  const [showReactivateConfirm, setShowReactivateConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     info: true,
@@ -455,6 +457,42 @@ export default function ProfilDetails() {
     } catch (err) {
       console.error(err);
       addToast('Erreur lors de la réactivation du profil.', 'error');
+    }
+  };
+
+  const confirmReactivate = async () => {
+    if (!agent) return;
+    try {
+      await updateAgent(agent.id, { statut: 'active' } as any);
+      addToast('Compte réactivé avec succès !', 'success');
+      setShowReactivateConfirm(false);
+      fetchData();
+    } catch (err) {
+      console.error(err);
+      addToast('Erreur lors de la réactivation du compte.', 'error');
+    }
+  };
+
+  const handleDeleteAgentClick = () => {
+    const perm = checkPermission(user, 'delete_profile');
+    if (!perm.allowed) {
+      addToast(perm.message || 'Action non autorisée', 'error');
+      return;
+    }
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDeleteAgent = async () => {
+    if (!agent) return;
+    const wasDeactivated = agent.statut === 'desactive';
+    try {
+      await deleteAgent(agent.id);
+      addToast('Profil archivé avec succès', 'success');
+      setShowDeleteConfirm(false);
+      navigate(wasDeactivated ? '/profils?tab=desactives' : '/profils');
+    } catch (err) {
+      console.error('Error deleting agent:', err);
+      addToast("Erreur lors de l'archivage du profil", 'error');
     }
   };
 
@@ -907,7 +945,7 @@ export default function ProfilDetails() {
         <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className="flex-wrap gap-4">
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
             <button
-              onClick={() => navigate('/profils')}
+              onClick={() => navigate(agent?.statut === 'desactive' ? '/profils?tab=desactives' : '/profils')}
               style={{
                 display: 'flex', alignItems: 'center', gap: 8,
                 padding: '8px 16px', background: 'white',
@@ -963,6 +1001,7 @@ export default function ProfilDetails() {
                     agent.statut === 'stand_by' ? 'badge-orange' :
                     agent.statut === 'en_conge' ? 'badge-purple' :
                     agent.statut === 'malade' ? 'badge-red' :
+                    agent.statut === 'desactive' ? 'badge-gray' :
                     'badge-gray'
                   }`} style={{ fontSize: '11px', padding: '2px 10px', fontWeight: 700, borderRadius: 99 }}>
                     {agent.statut === 'nouveau' ? 'Nouveau' :
@@ -971,6 +1010,7 @@ export default function ProfilDetails() {
                      agent.statut === 'stand_by' ? `Stand by (${agent.standby_days || 0}j)` :
                      agent.statut === 'en_conge' ? 'En congé' :
                      agent.statut === 'malade' ? 'Malade' :
+                     agent.statut === 'desactive' ? 'Désactivé' :
                      agent.statut || 'Nouveau'}
                   </span>
                   
@@ -1026,7 +1066,23 @@ export default function ProfilDetails() {
                 <FileText size={16} color={C.teal} /> Éditer
               </button>
             )}
-            {(hasPermission(user, 'postuler_demande') || hasPermission(user, 'modifier_agents')) && (
+            {agent.statut === 'desactive' && hasPermission(user, 'modifier_agents') && (
+              <button
+                onClick={() => setShowReactivateConfirm(true)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '10px 20px',
+                  backgroundColor: '#059669',
+                  color: 'white',
+                  borderRadius: 8, border: 'none', fontWeight: 700,
+                  fontSize: 14, cursor: 'pointer',
+                }}
+                title="Réactiver ce compte"
+              >
+                <RotateCcw size={16} /> Réactiver le compte
+              </button>
+            )}
+            {agent.statut !== 'desactive' && (hasPermission(user, 'postuler_demande') || hasPermission(user, 'modifier_agents')) && (
               <button
                 onClick={() => {
                   setShowPostulerModal(true);
@@ -1046,7 +1102,7 @@ export default function ProfilDetails() {
                 <PlusCircle size={16} /> Postuler
               </button>
             )}
-            {(hasPermission(user, 'blacklister_agents') || hasPermission(user, 'mettre_standby_profil')) && (
+            {agent.statut !== 'desactive' && (hasPermission(user, 'blacklister_agents') || hasPermission(user, 'mettre_standby_profil')) && (
               <div className="pause-dropdown-container relative" style={{ display: 'inline-block' }}>
                 <button
                   onClick={() => setShowPauseDropdown(!showPauseDropdown)}
@@ -1138,11 +1194,48 @@ export default function ProfilDetails() {
                 )}
               </div>
             )}
+            {!agent.is_blacklisted && hasPermission(user, 'supprimer_profil') && (
+              <button
+                onClick={handleDeleteAgentClick}
+                style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  padding: '8px 14px',
+                  border: '1px solid #fecaca',
+                  borderRadius: 8,
+                  background: 'white',
+                  color: '#dc2626',
+                  fontSize: 14, fontWeight: 600, cursor: 'pointer',
+                }}
+                title="Supprimer le profil"
+              >
+                <Trash2 size={16} /> Supprimer
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 24px' }}>
+
+        {agent.statut === 'desactive' && (
+          <div style={{
+            marginBottom: 20,
+            padding: '14px 18px',
+            borderRadius: 12,
+            backgroundColor: '#f8fafc',
+            border: '1px solid #cbd5e1',
+            color: '#334155',
+            fontSize: 13.5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}>
+            <div>
+              <strong>Compte désactivé :</strong> ce profil est retiré de la liste active/publique, sa disponibilité d'intervention est définie sur <strong>« Non disponible »</strong> et il est archivé dans l'onglet <strong>« Comptes désactivés »</strong>.
+            </div>
+          </div>
+        )}
 
         {/* ── 1. Informations du profil ── */}
         <Accordion title="Informations du profil" icon={<User size={18} />} isOpen={openSections.info} onToggle={() => toggle('info')} color={C.teal}>
@@ -1706,6 +1799,28 @@ export default function ProfilDetails() {
           confirmLabel="Confirmer"
           onConfirm={confirmResume}
           variant="success"
+        />
+      )}
+      {showReactivateConfirm && agent && (
+        <ConfirmDialog
+          isOpen={showReactivateConfirm}
+          onOpenChange={setShowReactivateConfirm}
+          title="Réactiver le compte ?"
+          description={`Voulez-vous vraiment réactiver le compte de ${agent.last_name || ''} ${agent.first_name || ''} ? Il réapparaîtra dans la liste des femmes de ménage.`}
+          confirmLabel="Réactiver"
+          onConfirm={confirmReactivate}
+          variant="success"
+        />
+      )}
+      {showDeleteConfirm && agent && (
+        <ConfirmDialog
+          isOpen={showDeleteConfirm}
+          onOpenChange={setShowDeleteConfirm}
+          title="Supprimer le profil ?"
+          description={`Voulez-vous vraiment archiver le profil ${`${agent.first_name || ''} ${agent.last_name || ''}`.trim() || `#${agent.id}`} ?`}
+          confirmLabel="Supprimer"
+          onConfirm={confirmDeleteAgent}
+          variant="danger"
         />
       )}
 

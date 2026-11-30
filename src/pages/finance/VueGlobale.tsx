@@ -1085,7 +1085,7 @@ export default function VueGlobale() {
       .then(res => setCommerciaux(res.data?.results || res.data || []))
       .catch(console.error);
 
-    getAgents().then(res => setAgents(res.data?.results || res.data || [])).catch(console.error);
+    getAgents({ include_desactive: 'true' }).then(res => setAgents(res.data?.results || res.data || [])).catch(console.error);
   }, []);
 
   const [activeTab, setActiveTab] = useState<FinanceSubTab>('vue-globale');
@@ -1221,7 +1221,7 @@ export default function VueGlobale() {
     try {
       let agentPage = 1;
       while (true) {
-        const response = await getAgents({ ordering: '-created_at', page: agentPage });
+        const response = await getAgents({ ordering: '-created_at', page: agentPage, include_desactive: 'true' });
         const data = response.data;
         const rows = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
         agents.push(...(rows as AgentApiItem[]));

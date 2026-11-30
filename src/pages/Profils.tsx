@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { getAgents, deleteAgent, getDemandes, updateAgent, sendProfilToDemande, removeProfilFromDemande } from '../api/client';
-import { Search, Plus, RotateCw, Calendar, User, XCircle, Trash2, UserPlus, UserMinus, Send, Ban, Pause, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { getAgents, getDemandes, updateAgent, sendProfilToDemande, removeProfilFromDemande } from '../api/client';
+import { Search, Plus, RotateCw, RotateCcw, Calendar, User, XCircle, UserPlus, UserMinus, Send, Ban, Pause, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Agent } from '../types';
 import { encodeId } from '../utils/obfuscation';
 import AddProfileModal from './ProfilEditModal';
@@ -97,15 +97,34 @@ const getPaymentUiValue = (statutPaiement: string, facturationAnnulee: boolean):
 
 export default function Profils() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuthStore();
   const { addToast } = useToastStore();
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [deactivatedCount, setDeactivatedCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [dateDebut, setDateDebut] = useState('');
   const [dateFin, setDateFin] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [activeTab, setActiveTab] = useState<'liste' | 'planning'>('liste');
+  const initialTabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'liste' | 'planning' | 'desactives'>(
+    initialTabParam === 'planning' ? 'planning' : initialTabParam === 'desactives' ? 'desactives' : 'liste'
+  );
+
+  const handleTabChange = (tab: 'liste' | 'planning' | 'desactives') => {
+    setActiveTab(tab);
+    if (tab === 'desactives') {
+      setFilterStatut('');
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    if (tab === 'liste') {
+      nextParams.delete('tab');
+    } else {
+      nextParams.set('tab', tab);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   // Bottom sticky scrollbar refs & state
   const bottomScrollRef = useRef<HTMLDivElement>(null);
@@ -138,6 +157,7 @@ export default function Profils() {
   const [standbyDays, setStandbyDays] = useState(7);
   const [selectedAgentForResume, setSelectedAgentForResume] = useState<Agent | null>(null);
   const [selectedAgentForBlacklist, setSelectedAgentForBlacklist] = useState<Agent | null>(null);
+  const [selectedAgentForReactivate, setSelectedAgentForReactivate] = useState<Agent | null>(null);
 
   // Variables pour le modal de retrait de profil d'une demande
   const [showRetirerModal, setShowRetirerModal] = useState(false);
@@ -288,6 +308,19 @@ export default function Profils() {
     }
   };
 
+  const confirmReactivate = async () => {
+    if (!selectedAgentForReactivate) return;
+    try {
+      await updateAgent(selectedAgentForReactivate.id, { statut: 'active' } as any);
+      addToast('Compte réactivé et remis dans la liste des femmes de ménage !', 'success');
+      setSelectedAgentForReactivate(null);
+      await fetchData();
+    } catch (err) {
+      console.error(err);
+      addToast('Erreur lors de la réactivation du compte.', 'error');
+    }
+  };
+
   const handleEnvoyerProfil = async () => {
     if (!selectedAgentForPostuler || !selectedDemande) return;
     setSending(true);
@@ -412,7 +445,19 @@ export default function Profils() {
     }
   };
 
+  const fetchDeactivatedCount = async () => {
+    try {
+      const res = await getAgents({ no_page: 'true', statut: 'desactive' });
+      const data = res.data;
+      const list = Array.isArray(data?.results) ? data.results : (Array.isArray(data) ? data : []);
+      setDeactivatedCount(list.length);
+    } catch (err) {
+      console.error('Error fetching deactivated agents count:', err);
+    }
+  };
+
   const fetchData = async () => {
+    if (activeTab === 'planning') return;
     setLoading(true);
     try {
       const params: Record<string, string | number> = {
@@ -421,7 +466,11 @@ export default function Profils() {
       if (search) params.search = search;
       if (dateDebut) params.date_debut = dateDebut;
       if (dateFin) params.date_fin = dateFin;
-      if (filterStatut) params.statut = filterStatut;
+      if (activeTab === 'desactives') {
+        params.statut = 'desactive';
+      } else if (filterStatut) {
+        params.statut = filterStatut;
+      }
       if (filterDispoType) params.disponibilite_type = filterDispoType;
       if (filterFume !== '') params.is_smoking = filterFume;
       if (filterTypeProfil) params.type_profil = filterTypeProfil;
@@ -433,6 +482,11 @@ export default function Profils() {
       const agentsList = Array.isArray(data?.results) ? data.results : (Array.isArray(data) ? data : []);
 
       setAgents(agentsList);
+      if (activeTab === 'desactives' && !hasActiveFilters) {
+        setDeactivatedCount(agentsList.length);
+      } else {
+        fetchDeactivatedCount();
+      }
     } catch (err) {
       console.error('Error fetching agents:', err);
     } finally {
@@ -440,10 +494,14 @@ export default function Profils() {
     }
   };
 
-  // Fetch when any filter changes
+  // Fetch when any filter or activeTab changes
   useEffect(() => { 
+    if (activeTab === 'planning') {
+      fetchDeactivatedCount();
+      return;
+    }
     fetchData(); 
-  }, [search, dateDebut, dateFin, filterStatut, filterDispoType, filterFume, filterTypeProfil, filterSegment, filterJourDispo]);
+  }, [activeTab, search, dateDebut, dateFin, filterStatut, filterDispoType, filterFume, filterTypeProfil, filterSegment, filterJourDispo]);
 
   // Synchronize top scrollbar width and scroll state
   useEffect(() => {
@@ -474,25 +532,6 @@ export default function Profils() {
     };
   }, [agents, loading]);
 
-  const handleDeleteAgent = async (agent: Agent) => {
-    const perm = checkPermission(user, 'delete_profile');
-    if (!perm.allowed) {
-      addToast(perm.message || 'Action non autorisée', 'error');
-      return;
-    }
-    const label = `${agent.first_name || ''} ${agent.last_name || ''}`.trim() || `#${agent.id}`;
-    if (!window.confirm(`Archiver le profil ${label} ?`)) return;
-
-    try {
-      await deleteAgent(agent.id);
-      addToast('Profil archivé avec succès', 'success');
-      await fetchData();
-    } catch (err) {
-      console.error('Error deleting agent:', err);
-      addToast('Erreur lors de l\'archivage du profil', 'error');
-    }
-  };
-
   const getInitials = (agent: Agent) =>
     `${agent.first_name?.[0] || ''}${agent.last_name?.[0] || ''}`.toUpperCase();
 
@@ -515,8 +554,10 @@ export default function Profils() {
       {/* Header */}
       <div className="page-header flex justify-between items-center mb-4">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold text-slate-800">Liste des femmes de ménage</h1>
-          {activeTab === 'liste' && !loading && (
+          <h1 className="text-2xl font-bold text-slate-800">
+            {activeTab === 'desactives' ? 'Comptes désactivés' : 'Liste des femmes de ménage'}
+          </h1>
+          {(activeTab === 'liste' || activeTab === 'desactives') && !loading && (
             <span style={{
               fontSize: '13px',
               fontWeight: 600,
@@ -526,17 +567,19 @@ export default function Profils() {
               borderRadius: '20px',
               border: '1px solid #e2e8f0',
             }}>
-              {agents.length} profil{agents.length > 1 ? 's' : ''}
+              {agents.length} {activeTab === 'desactives'
+                ? `compte${agents.length > 1 ? 's' : ''} désactivé${agents.length > 1 ? 's' : ''}`
+                : `profil${agents.length > 1 ? 's' : ''}`}
             </span>
           )}
         </div>
-        {activeTab === 'liste' && (
+        {(activeTab === 'liste' || activeTab === 'desactives') && (
           <div className="flex gap-3">
             <button className="btn btn-secondary" onClick={() => fetchData()}>
               <RotateCw size={18} />
               Actualiser
             </button>
-            {hasPermission(user, 'creer_agents') && (
+            {activeTab === 'liste' && hasPermission(user, 'creer_agents') && (
               <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>
                 <Plus size={18} />
                 Ajouter Profil
@@ -556,7 +599,7 @@ export default function Profils() {
         marginBottom: 20
       }}>
         <button
-          onClick={() => setActiveTab('liste')}
+          onClick={() => handleTabChange('liste')}
           style={{
             padding: '8px 18px',
             borderRadius: 8,
@@ -572,7 +615,7 @@ export default function Profils() {
           Liste femme de ménage
         </button>
         <button
-          onClick={() => setActiveTab('planning')}
+          onClick={() => handleTabChange('planning')}
           style={{
             padding: '8px 18px',
             borderRadius: 8,
@@ -586,6 +629,37 @@ export default function Profils() {
           }}
         >
           Plan intervention
+        </button>
+        <button
+          onClick={() => handleTabChange('desactives')}
+          style={{
+            padding: '8px 18px',
+            borderRadius: 8,
+            border: 'none',
+            backgroundColor: activeTab === 'desactives' ? '#475569' : 'transparent',
+            color: activeTab === 'desactives' ? 'white' : '#64748b',
+            fontWeight: activeTab === 'desactives' ? 700 : 500,
+            fontSize: 14,
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <span>Comptes désactivés</span>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              padding: '1px 7px',
+              borderRadius: '999px',
+              backgroundColor: activeTab === 'desactives' ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
+              color: activeTab === 'desactives' ? 'white' : '#475569',
+            }}
+          >
+            {deactivatedCount}
+          </span>
         </button>
       </div>
 
@@ -646,19 +720,21 @@ export default function Profils() {
         <div style={dividerStyle} />
 
         {/* Statut profil */}
-        <select
-          value={filterStatut}
-          onChange={e => setFilterStatut(e.target.value)}
-          style={selectStyle}
-        >
-          <option value="">Tous statuts</option>
-          <option value="nouveau">Nouveau</option>
-          <option value="active">Active (Binômage)</option>
-          <option value="blacklist">Blacklisté</option>
-          <option value="stand_by">Stand by</option>
-          <option value="en_conge">En congé</option>
-          <option value="malade">Malade</option>
-        </select>
+        {activeTab === 'liste' && (
+          <select
+            value={filterStatut}
+            onChange={e => setFilterStatut(e.target.value)}
+            style={selectStyle}
+          >
+            <option value="">Tous statuts</option>
+            <option value="nouveau">Nouveau</option>
+            <option value="active">Active (Binômage)</option>
+            <option value="blacklist">Blacklisté</option>
+            <option value="stand_by">Stand by</option>
+            <option value="en_conge">En congé</option>
+            <option value="malade">Malade</option>
+          </select>
+        )}
 
         {/* Disponibilité type */}
         <select
@@ -855,6 +931,7 @@ export default function Profils() {
                         agent.statut === 'stand_by' ? 'badge-orange' :
                         agent.statut === 'en_conge' ? 'badge-purple' :
                         agent.statut === 'malade' ? 'badge-red' :
+                        agent.statut === 'desactive' ? 'badge-gray' :
                         'badge-gray'
                       }`} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px' }}>
                         {agent.statut === 'nouveau' ? 'Nouveau' :
@@ -863,6 +940,7 @@ export default function Profils() {
                          agent.statut === 'stand_by' ? 'Stand by' :
                          agent.statut === 'en_conge' ? 'En congé' :
                          agent.statut === 'malade' ? 'Malade' :
+                         agent.statut === 'desactive' ? 'Désactivé' :
                          agent.statut || 'Nouveau'}
                       </span>
                     </td>
@@ -916,7 +994,31 @@ export default function Profils() {
                           <User size={16} />
                         </button>
 
-                        {(hasPermission(user, 'postuler_demande') || hasPermission(user, 'modifier_agents')) && (
+                        {agent.statut === 'desactive' && hasPermission(user, 'modifier_agents') && (
+                          <button
+                            onClick={() => setSelectedAgentForReactivate(agent)}
+                            title="Réactiver le compte"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                              padding: '8px 10px',
+                              backgroundColor: '#059669',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: '8px',
+                              cursor: 'pointer',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <RotateCcw size={14} />
+                            <span>Réactiver</span>
+                          </button>
+                        )}
+
+                        {agent.statut !== 'desactive' && (hasPermission(user, 'postuler_demande') || hasPermission(user, 'modifier_agents')) && (
                           <button
                             onClick={() => {
                               setSelectedAgentForPostuler(agent);
@@ -970,7 +1072,7 @@ export default function Profils() {
                           );
                         })()}
 
-                        {(hasPermission(user, 'blacklister_agents') || hasPermission(user, 'mettre_standby_profil')) && (
+                        {agent.statut !== 'desactive' && (hasPermission(user, 'blacklister_agents') || hasPermission(user, 'mettre_standby_profil')) && (
                           <div className="pause-dropdown-container relative" style={{ display: 'inline-block' }}>
                             <button
                               onClick={() => setActivePauseDropdown(activePauseDropdown === agent.id ? null : agent.id)}
@@ -1066,33 +1168,15 @@ export default function Profils() {
                             })()}
                           </div>
                         )}
-
-                        {!agent.is_blacklisted && hasPermission(user, 'supprimer_profil') && (
-                          <button
-                            onClick={() => handleDeleteAgent(agent)}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              padding: '8px',
-                              border: '1px solid #fecaca',
-                              borderRadius: '8px',
-                              background: 'white',
-                              color: '#dc2626',
-                              cursor: 'pointer',
-                            }}
-                            title="Supprimer"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        )}
                       </div>
                     </td>
                   </tr>
                 ))}
                 {agents.length === 0 && (
                   <tr>
-                    <td colSpan={14} className="empty-row text-center py-12 text-slate-400">Aucun profil trouvé.</td>
+                    <td colSpan={14} className="empty-row text-center py-12 text-slate-400">
+                      {activeTab === 'desactives' ? 'Aucun compte désactivé.' : 'Aucun profil trouvé.'}
+                    </td>
                   </tr>
                 )}
               </tbody>
@@ -1368,6 +1452,18 @@ export default function Profils() {
           description={`Voulez-vous vraiment réactiver le profil ${selectedAgentForResume.last_name || ''} ${selectedAgentForResume.first_name || ''} ? Il ne sera plus en stand-by.`}
           confirmLabel="Confirmer"
           onConfirm={confirmResume}
+          variant="success"
+        />
+      )}
+
+      {selectedAgentForReactivate && (
+        <ConfirmDialog
+          isOpen={!!selectedAgentForReactivate}
+          onOpenChange={() => setSelectedAgentForReactivate(null)}
+          title="Réactiver le compte ?"
+          description={`Voulez-vous vraiment réactiver le compte de ${selectedAgentForReactivate.last_name || ''} ${selectedAgentForReactivate.first_name || ''} ? Il réapparaîtra dans la liste des femmes de ménage.`}
+          confirmLabel="Réactiver"
+          onConfirm={confirmReactivate}
           variant="success"
         />
       )}

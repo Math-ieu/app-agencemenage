@@ -6744,7 +6744,7 @@ export default function Dashboard() {
                                         {allProfils
                                           .filter(p => {
                                             if (p.id === line.profile_id) return true;
-                                            if (p.is_blacklisted || p.statut === 'blacklist' || p.is_archived) return false;
+                                            if (p.is_blacklisted || p.statut === 'blacklist' || p.statut === 'desactive' || p.is_archived) return false;
                                             return true;
                                           })
                                           .map(p => (
@@ -8029,7 +8029,7 @@ export default function Dashboard() {
                         >
                           <option value="">Sélectionner une femme de ménage...</option>
                           {allProfils
-                            .filter((p: any) => !p.is_blacklisted && p.statut !== 'blacklist' && !p.is_archived)
+                            .filter((p: any) => !p.is_blacklisted && p.statut !== 'blacklist' && p.statut !== 'desactive' && !p.is_archived)
                             .filter((p: any) => !(showCAOModal.profils_envoyes || []).some((item: any) => item.id === p.id))
                             .map((p: any) => (
                               <option key={p.id} value={p.id}>

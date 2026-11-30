@@ -65,4 +65,5 @@ export const STATUT_PROFIL_OPTIONS = [
   { value: 'stand_by', label: 'Stand by', color: 'bg-amber-100 text-amber-800' },
   { value: 'en_conge', label: 'En congé', color: 'bg-purple-100 text-purple-800' },
   { value: 'malade', label: 'Malade', color: 'bg-red-100 text-red-800' },
+  { value: 'desactive', label: 'Désactivé', color: 'bg-slate-200 text-slate-700' },
 ] as const;
