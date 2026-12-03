@@ -37,6 +37,26 @@ const isDevisRequired = (d: Demande | null) => {
 const normalizeServiceLabel = (value: string) =>
   (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+const PAYMENT_MODE_LABELS: Record<string, string> = {
+  virement: 'Par virement',
+  virement_ag: 'Virement Ag',
+  virement_com: 'Virement Com',
+  virement_especes: 'Virement / Espèce',
+  especes: 'En espèces',
+  carte: 'Carte bancaire',
+  cheque: 'Par chèque',
+  agence: "À l'agence",
+  sur_place: 'Sur place',
+};
+
+const getPaymentModeDisplay = (d: Demande): string => {
+  if (!d.mode_paiement) return '';
+  return (
+    PAYMENT_MODE_LABELS[d.mode_paiement] ||
+    (d.mode_paiement_label || d.mode_paiement).replace(/\s*\(Ancien\)\s*/i, '')
+  );
+};
+
 const PAYMENT_STATUS_OPTIONS = [
   { value: 'non_confirme', apiValue: 'non_paye', label: 'Non confirmé' },
   { value: 'paiement_en_attente', apiValue: 'acompte', label: 'Paiement en attente' },
@@ -2186,15 +2206,7 @@ export default function DemandesEnAttente() {
                                 </span>
                               );
                             }
-                            const labels: Record<string, string> = {
-                              virement: 'Par virement',
-                              especes: 'En espèces',
-                              carte: 'Carte bancaire',
-                              cheque: 'Par chèque',
-                              agence: "À l'agence",
-                              sur_place: 'Sur place',
-                            };
-                            return labels[d.mode_paiement] || d.mode_paiement_label || d.mode_paiement;
+                            return getPaymentModeDisplay(d);
                           })()}
                         </span>
                       </div>
@@ -2217,7 +2229,7 @@ export default function DemandesEnAttente() {
                     <CreditCard size={15} />
                     <span>
                       {d.mode_paiement 
-                        ? `Mode : ${d.mode_paiement === 'virement_especes' ? 'Virement / Espèce' : (d.mode_paiement_label || d.mode_paiement)}`
+                        ? `Mode : ${getPaymentModeDisplay(d)}`
                         : 'Mode paiement'}
                     </span>
                   </button>
@@ -2363,7 +2375,7 @@ export default function DemandesEnAttente() {
                         <CreditCard size={12} />
                         <span>
                           {d.mode_paiement 
-                            ? (d.mode_paiement === 'virement_especes' ? 'Virement / Espèce' : (d.mode_paiement_label || d.mode_paiement))
+                            ? getPaymentModeDisplay(d)
                             : 'Définir paiement'}
                         </span>
                         <Edit size={10} className="opacity-70" />
