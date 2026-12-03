@@ -7,6 +7,7 @@ import type {
   PromoBannerAudience,
 } from "../../types/site";
 import { useToastStore } from "../../store/toast";
+import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import {
   Globe,
   Phone,
@@ -22,7 +23,6 @@ import {
   Building2,
   Tag,
   Compass,
-  AlertTriangle,
   Calendar,
 } from "lucide-react";
 import "./ParametresSite.css";
@@ -121,17 +121,10 @@ function normalizeDateForApi(val?: string | null): string | null {
 }
 
 function extractApiErrorMessage(err: any): string {
-  const data = err?.response?.data;
-  if (data && typeof data === "object") {
-    if (typeof data.detail === "string") return data.detail;
-    for (const value of Object.values(data)) {
-      if (Array.isArray(value) && value.length > 0 && typeof value[0] === "string") {
-        return value[0];
-      }
-      if (typeof value === "string") return value;
-    }
-  }
-  return err?.message || "Une erreur est survenue.";
+  return getFriendlyErrorMessage(
+    err,
+    "Les paramètres n'ont pas pu être enregistrés. Merci de vérifier vos informations et de réessayer."
+  );
 }
 
 function normalizeLoadedConfig(data: SiteConfig): SiteConfig {
@@ -234,7 +227,7 @@ export default function ParametresSite() {
     const codeUpper = (config.promo_banner_code || "").trim().toUpperCase();
     if (FORBIDDEN_DEMO_CODES.includes(codeUpper)) {
       addToast(
-        "Les codes DEMO-BF26 et DEMO-NY27 ne peuvent pas être enregistrés ni activés en production.",
+        "Ce code promotionnel n'est pas autorisé. Veuillez saisir un autre code.",
         "error"
       );
       return;
@@ -327,7 +320,7 @@ export default function ParametresSite() {
     variant: "live" | "scheduled" | "warning" | "danger" | "muted";
   } = (() => {
     if (isDemoPromoCode) {
-      return { label: "Bloqué (code démo interdit)", variant: "danger" };
+      return { label: "Code non autorisé", variant: "danger" };
     }
     if (!config.promo_banner_enabled) {
       return { label: "Inactif", variant: "muted" };
@@ -433,7 +426,7 @@ export default function ParametresSite() {
                     "Aucun bandeau promotionnel diffusé actuellement."
                   )}
                 </span>
-                <span>Fuseau horaire : Africa/Casablanca</span>
+                <span>Heure locale du Maroc</span>
               </div>
 
               <div
@@ -472,7 +465,7 @@ export default function ParametresSite() {
                   />
                 </div>
                 <div className="ps-form-group">
-                  <label className="ps-label">Identifiant de campagne (campaign_id)</label>
+                  <label className="ps-label">Nom interne de la campagne</label>
                   <input
                     type="text"
                     value={config.promo_banner_campaign_id || ""}
@@ -508,12 +501,11 @@ export default function ParametresSite() {
                   />
                   {isDemoPromoCode ? (
                     <p className="ps-error-text">
-                      Code interdit : DEMO-BF26 et DEMO-NY27 sont réservés aux maquettes et bloqués côté serveur.
+                      Ce code n'est pas autorisé. Veuillez saisir un code promotionnel actif.
                     </p>
                   ) : (
                     <p className="ps-hint">
-                      Ne jamais saisir les codes de démonstration <strong>DEMO-BF26</strong> ou{" "}
-                      <strong>DEMO-NY27</strong> (strictement interdits en production). La remise est toujours recalculée et vérifiée côté serveur.
+                      Saisissez un code promotionnel actif. La remise est appliquée automatiquement lors de la réservation.
                     </p>
                   )}
                 </div>
@@ -521,7 +513,7 @@ export default function ParametresSite() {
 
               <div className="ps-grid-2">
                 <div className="ps-form-group">
-                  <label className="ps-label">Libellé du bouton CTA</label>
+                  <label className="ps-label">Libellé du bouton</label>
                   <input
                     type="text"
                     value={config.promo_banner_cta_label || ""}
@@ -532,7 +524,7 @@ export default function ParametresSite() {
                   />
                 </div>
                 <div className="ps-form-group">
-                  <label className="ps-label">URL de destination du CTA</label>
+                  <label className="ps-label">Page de destination du bouton</label>
                   <input
                     type="text"
                     value={config.promo_banner_target_url || ""}
@@ -544,11 +536,11 @@ export default function ParametresSite() {
                 </div>
               </div>
 
-              {/* Programmation Africa/Casablanca */}
+              {/* Programmation */}
               <div className="ps-subbox">
                 <div className="ps-subbox-header">
                   <Calendar size={15} className="ps-subbox-header-icon" />
-                  <span>Programmation (fuseau Africa/Casablanca)</span>
+                  <span>Programmation des dates (heure du Maroc)</span>
                 </div>
                 <div className="ps-grid-2">
                   <div className="ps-form-group">
@@ -571,7 +563,7 @@ export default function ParametresSite() {
                   </div>
                 </div>
                 <p className="ps-hint" style={{ marginTop: 0 }}>
-                  Les dates et heures sont interprétées en heure locale <strong>Africa/Casablanca</strong>. Laissez vide pour activer immédiatement ou sans date de fin.
+                  Les dates et heures correspondent à l'heure du Maroc. Laissez vide pour activer immédiatement ou sans date de fin.
                 </p>
               </div>
 
@@ -678,22 +670,6 @@ export default function ParametresSite() {
             </div>
 
             <div className="ps-card-body">
-              <div className="ps-warning-box">
-                <AlertTriangle size={18} className="ps-warning-icon" />
-                <div>
-                  <strong>Règles opérationnelles impératives pour Marrakech :</strong>
-                  <ul className="ps-warning-list">
-                    <li>
-                      <strong>Aucune adresse de bureau physique à Marrakech</strong> ne doit être affichée ni inventée sur le site : seuls les bureaux réels de Casablanca et Rabat existent (Marrakech est une zone d'intervention).
-                    </li>
-                    <li>
-                      <strong>Service linge Airbnb :</strong> reste strictement{" "}
-                      <strong>Casablanca uniquement</strong> tant qu'une logistique linge dédiée à Marrakech n'a pas été validée séparément par la direction.
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
               <div className="ps-form-group" style={{ maxWidth: "420px" }}>
                 <label className="ps-label">Statut d'ouverture de Marrakech</label>
                 <select
@@ -703,12 +679,12 @@ export default function ParametresSite() {
                   }
                   className="ps-input"
                 >
-                  <option value="coming_soon">Ouverture en préparation (coming_soon)</option>
-                  <option value="active">Service ouvert (active)</option>
-                  <option value="hidden">Masqué (hidden)</option>
+                  <option value="coming_soon">Ouverture en préparation</option>
+                  <option value="active">Service ouvert</option>
+                  <option value="hidden">Masqué</option>
                 </select>
                 <p className="ps-hint">
-                  En mode « Ouverture en préparation », Marrakech est annoncé sans promettre de réservation immédiate.
+                  Choisissez comment Marrakech est affiché sur le site web.
                 </p>
               </div>
 
@@ -744,7 +720,7 @@ export default function ParametresSite() {
                     <div>
                       <div className="ps-check-label">Service linge Airbnb</div>
                       <div className="ps-check-sub">
-                        Casablanca uniquement (non activable à Marrakech sans validation dédiée)
+                        Disponible uniquement à Casablanca
                       </div>
                     </div>
                   </label>
@@ -784,7 +760,7 @@ export default function ParametresSite() {
                     />
                   </div>
                   <div className="ps-form-group">
-                    <label className="ps-label">Mobile 1 — Format d'appel (tel:+)</label>
+                    <label className="ps-label">Mobile 1 — Format international (appel direct)</label>
                     <input
                       type="text"
                       value={config.phone_mobile_1_intl}
@@ -814,7 +790,7 @@ export default function ParametresSite() {
                     />
                   </div>
                   <div className="ps-form-group">
-                    <label className="ps-label">Mobile 2 — Format d'appel (tel:+)</label>
+                    <label className="ps-label">Mobile 2 — Format international (appel direct)</label>
                     <input
                       type="text"
                       value={config.phone_mobile_2_intl}
@@ -844,7 +820,7 @@ export default function ParametresSite() {
                     />
                   </div>
                   <div className="ps-form-group">
-                    <label className="ps-label">Téléphone Fixe — Format d'appel (tel:+)</label>
+                    <label className="ps-label">Téléphone Fixe — Format international (appel direct)</label>
                     <input
                       type="text"
                       value={config.phone_fixe_intl}
@@ -867,7 +843,7 @@ export default function ParametresSite() {
                   className="ps-input font-mono"
                 />
                 <p className="ps-hint">
-                  Utilisé pour le bouton flottant WhatsApp en bas à droite et le lien direct wa.me.
+                  Utilisé pour les boutons d'accès direct WhatsApp sur le site.
                 </p>
               </div>
             </div>
@@ -908,7 +884,7 @@ export default function ParametresSite() {
               </div>
               <div>
                 <h2 className="ps-card-title">Bureaux & Adresses physiques</h2>
-                <p className="ps-card-subtitle">Adresses et intégration de la carte interactive (Google Maps iframe)</p>
+                <p className="ps-card-subtitle">Adresses postales et cartes Google Maps affichées sur le site</p>
               </div>
             </div>
 
@@ -945,7 +921,7 @@ export default function ParametresSite() {
                 </div>
 
                 <div className="ps-form-group">
-                  <label className="ps-label">URL Google Maps Embed (iframe Casablanca)</label>
+                  <label className="ps-label">Lien de la carte Google Maps (Casablanca)</label>
                   <textarea
                     rows={2}
                     value={config.bureau_casa_maps_url}
@@ -953,7 +929,7 @@ export default function ParametresSite() {
                     placeholder="https://www.google.com/maps/embed?pb=..."
                     className="ps-textarea"
                   />
-                  <p className="ps-hint">Lien d'intégration iframe Google Maps affiché dans l'onglet Casablanca.</p>
+                  <p className="ps-hint">Lien de partage de la carte affiché pour le bureau de Casablanca.</p>
                 </div>
               </div>
 
@@ -989,7 +965,7 @@ export default function ParametresSite() {
                 </div>
 
                 <div className="ps-form-group">
-                  <label className="ps-label">URL Google Maps Embed (iframe Rabat)</label>
+                  <label className="ps-label">Lien de la carte Google Maps (Rabat)</label>
                   <textarea
                     rows={2}
                     value={config.bureau_rabat_maps_url}
@@ -997,7 +973,7 @@ export default function ParametresSite() {
                     placeholder="https://maps.google.com/maps?q=...&output=embed"
                     className="ps-textarea"
                   />
-                  <p className="ps-hint">Lien d'intégration iframe Google Maps affiché dans l'onglet Rabat.</p>
+                  <p className="ps-hint">Lien de partage de la carte affiché pour le bureau de Rabat.</p>
                 </div>
               </div>
             </div>

@@ -469,3 +469,7 @@ export const getAppNotifications = () =>
 
 export const markNotificationRead = (id: number) =>
   apiClient.patch(`/api/notifications/${id}/`, { is_read: true });
+
+// ─── Export CSV Réservations avec Provenance marketing (tracking.md) ──────────
+export const exportDemandesCsv = (params?: Record<string, unknown>) =>
+  apiClient.get('/api/demandes/export-csv/', { params, responseType: 'blob' });

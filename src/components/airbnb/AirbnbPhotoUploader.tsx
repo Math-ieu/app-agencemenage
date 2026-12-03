@@ -75,12 +75,14 @@ export const AirbnbPhotoUploader: React.FC<AirbnbPhotoUploaderProps> = ({
       if (res.data && res.data.url) {
         onChange(res.data.url);
       } else {
-        throw new Error('Réponse serveur invalide');
+        throw new Error("Impossible d'enregistrer cette photo pour le moment.");
       }
     } catch (err: any) {
       console.error('Erreur téléversement photo:', err);
-      const errMsg = err.response?.data?.error || err.message || 'Erreur lors du téléversement vers le stockage';
-      setUploadError(errMsg);
+      const { getFriendlyErrorMessage } = await import('../../lib/friendlyError');
+      setUploadError(
+        getFriendlyErrorMessage(err, "La photo n'a pas pu être envoyée. Vérifiez le format et réessayez.")
+      );
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

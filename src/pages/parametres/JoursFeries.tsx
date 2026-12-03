@@ -192,11 +192,15 @@ export default function JoursFeries() {
         description: succMsg,
       });
     } catch (err: any) {
-      const errMsg = err.response?.data?.detail || err.message || "Erreur réseau";
+      const { getFriendlyErrorMessage } = await import("../../lib/friendlyError");
+      const errMsg = getFriendlyErrorMessage(
+        err,
+        "L'enregistrement n'a pas pu aboutir. Vérifiez votre connexion et réessayez."
+      );
       setStatusFeedback({
         key: type,
         type: "error",
-        message: `L'enregistrement a échoué : ${errMsg}`,
+        message: errMsg,
       });
       toast({
         title: "Erreur lors de l'enregistrement",
@@ -231,11 +235,15 @@ export default function JoursFeries() {
       });
       toast({ title: "Date réinitialisée" });
     } catch (err: any) {
-      const errMsg = err.message || "Erreur lors de la suppression";
+      const { getFriendlyErrorMessage } = await import("../../lib/friendlyError");
+      const errMsg = getFriendlyErrorMessage(
+        err,
+        "La suppression n'a pas pu être effectuée. Merci de réessayer."
+      );
       setStatusFeedback({
         key: type,
         type: "error",
-        message: `La suppression a échoué : ${errMsg}`,
+        message: errMsg,
       });
       toast({
         title: "Erreur",
@@ -320,11 +328,15 @@ export default function JoursFeries() {
         description: succMsg,
       });
     } catch (err: any) {
-      const errMsg = err.response?.data?.detail || err.message || "Erreur système";
+      const { getFriendlyErrorMessage } = await import("../../lib/friendlyError");
+      const errMsg = getFriendlyErrorMessage(
+        err,
+        "L'enregistrement n'a pas pu aboutir. Merci de réessayer."
+      );
       setStatusFeedback({
         key,
         type: "error",
-        message: `L'enregistrement a échoué : ${errMsg}`,
+        message: errMsg,
       });
       toast({
         title: "Erreur lors de l'enregistrement",

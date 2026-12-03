@@ -117,6 +117,48 @@ export interface Agent {
   assigned_to_name?: string | null;
 }
 
+export interface MarketingTouch {
+  source_label?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  landing_url?: string;
+  referrer?: string;
+  captured_at?: string;
+}
+
+export interface MarketingAttribution {
+  source_label?: 'Google Ads' | 'Meta Ads' | 'Google naturel' | 'Direct' | 'Autre' | 'Inconnue' | string;
+  campaign?: string;
+  medium?: string;
+  content?: string;
+  term?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+  landing_url?: string;
+  referrer?: string;
+  first_source_label?: string;
+  last_source_label?: string;
+  first_touch?: MarketingTouch | null;
+  last_touch?: MarketingTouch | null;
+  technical_ids?: {
+    gclid?: string;
+    gbraid?: string;
+    wbraid?: string;
+    fbclid?: string;
+  };
+  consent_granted?: boolean;
+}
+
 export interface Demande {
   id: number;
   client?: number | null;
@@ -187,6 +229,7 @@ export interface Demande {
   note_commercial?: string;
   note_operationnel?: string;
   formulaire_data?: Record<string, any>;
+  marketing_attribution?: MarketingAttribution | null;
   source?: string;
   identification_statut: 'nouvelle' | 'existant_valide' | 'verification_requise';
   potential_duplicate_client?: number;

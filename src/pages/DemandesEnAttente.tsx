@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef, Component, ErrorInfo, ReactNode } from 'react';
 import { extractJoursPassage, getDemandeStartDate } from '../utils/pricing';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getDemandes, getDemande, validerDemande, annulerDemande, nrpDemande, createDemande, updateDemande, affecterDemande, getUsers, generateDocument, fetchSecureDocBlob, sendWhatsApp, confirmerClient, nouveauClient, uploadDocument } from '../api/client';
+import { getDemandes, getDemande, validerDemande, annulerDemande, nrpDemande, createDemande, updateDemande, affecterDemande, getUsers, generateDocument, fetchSecureDocBlob, sendWhatsApp, confirmerClient, nouveauClient, uploadDocument, exportDemandesCsv } from '../api/client';
 import { decodeId } from '../utils/obfuscation';
 import { useNotificationStore, useAuthStore } from '../store/auth';
 import { useToastStore } from '../store/toast';
@@ -20,6 +20,7 @@ import { usePriceCalculator } from '../hooks/usePriceCalculator';
 import { useResourceEstimator } from '../hooks/useResourceEstimator';
 import QuoteSection from '../components/demandes/quotes/QuoteSection';
 import { DynamicServiceForm } from '../components/demandes/forms/DynamicServiceForm';
+import { MarketingAttributionCard } from '../components/demandes/MarketingAttributionCard';
 import { getStatutPaiementFromMode } from '../utils/paymentRules';
 
 const isDevisRequired = (d: Demande | null) => {
@@ -1760,6 +1761,26 @@ export default function DemandesEnAttente() {
           <p className="page-subtitle">{demandes.length} demande(s) en attente de traitement</p>
         </div>
         <div className="page-actions">
+          <button
+            className="btn btn-secondary"
+            onClick={async () => {
+              try {
+                const res = await exportDemandesCsv({ statut: 'en_attente' });
+                const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8;' }));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'reservations_provenance_marketing.csv';
+                a.click();
+                window.URL.revokeObjectURL(url);
+                addToast('Export CSV téléchargé.', 'success');
+              } catch {
+                addToast("Impossible d'exporter les réservations pour le moment.", 'error');
+              }
+            }}
+            title="Exporter CSV avec provenance marketing"
+          >
+            <Download size={16} /> Export CSV
+          </button>
           <button className="btn btn-secondary" onClick={fetchDemandes} title="Rafraîchir">
             <RefreshCw size={18} />
           </button>
@@ -2046,6 +2067,38 @@ export default function DemandesEnAttente() {
                           ? <p className="text-sm">{[d.formulaire_data?.notes, d.formulaire_data?.changeRepereNotes, d.formulaire_data?.additionalNotes].filter(Boolean).join(' — ')}</p>
                           : <p className="text-sm text-muted italic">Aucune note</p>
                         }
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="accordion">
+                    <div className="accordion-header" onClick={() => toggleSection(d.id, 'provenance')}>
+                      <span>
+                        Provenance marketing
+                        {d.marketing_attribution?.source_label && (
+                          <span style={{ marginLeft: '8px', fontSize: '11px', fontWeight: 700, color: '#0f766e' }}>
+                            · {d.marketing_attribution.source_label}
+                          </span>
+                        )}
+                      </span>
+                      {isExpanded(d.id, 'provenance') ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                    </div>
+                    {isExpanded(d.id, 'provenance') && (
+                      <div className="accordion-content" style={{ gridTemplateColumns: '1fr' }}>
+                        <MarketingAttributionCard
+                          attribution={d.marketing_attribution}
+                          fallback={{
+                            utm_source: d.formulaire_data?.utm_source,
+                            utm_medium: d.formulaire_data?.utm_medium,
+                            utm_campaign: d.formulaire_data?.utm_campaign,
+                            gclid: d.formulaire_data?.gclid,
+                            gbraid: d.formulaire_data?.gbraid,
+                            wbraid: d.formulaire_data?.wbraid,
+                            fbclid: d.formulaire_data?.fbclid,
+                            landing_url: d.formulaire_data?.landing_url,
+                            referrer: d.formulaire_data?.referrer,
+                          }}
+                        />
                       </div>
                     )}
                   </div>

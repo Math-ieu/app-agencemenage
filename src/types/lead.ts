@@ -1,3 +1,5 @@
+import type { MarketingAttribution } from './index';
+
 export type ContactLeadStatus =
   | 'nouveau'
   | 'contacte'
@@ -7,27 +9,34 @@ export type ContactLeadStatus =
 
 export interface ContactLead {
   id: number;
-  segment: 'entreprise' | 'particulier';
-  channel: 'b2b_quote_modal' | 'contact_form' | 'other';
+  segment: 'entreprise' | 'particulier' | 'sav' | 'candidat';
+  channel: 'b2b_quote_modal' | 'contact_form' | 'sav_form' | 'recruitment_form' | 'airbnb_form' | 'other';
   channel_display?: string;
+  is_commercial_lead?: boolean;
   entity_name: string;
   contact_name: string;
   phone: string;
   email: string;
   city: string;
   service: string;
+  booking_reference?: string;
   notes: string;
   statut: ContactLeadStatus;
   statut_display?: string;
   commercial_notes: string;
   source_page: string;
   landing_url: string;
+  referrer?: string;
   utm_source: string;
   utm_medium: string;
   utm_campaign: string;
   utm_content: string;
   utm_term: string;
   gclid: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  marketing_attribution?: MarketingAttribution | null;
   assigned_to: number | null;
   assigned_to_name?: string | null;
   converted_demande: number | null;

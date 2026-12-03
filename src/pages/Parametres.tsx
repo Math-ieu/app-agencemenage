@@ -458,7 +458,12 @@ const Parametres = () => {
       await updateMe({ first_name: firstName, last_name: lastName });
       toast({ title: "Profil mis à jour avec succès" });
     } catch (err: any) {
-      toast({ title: "Erreur", description: err.response?.data?.detail || err.message, variant: "destructive" });
+      const { getFriendlyErrorMessage } = await import("../lib/friendlyError");
+      toast({
+        title: "Erreur",
+        description: getFriendlyErrorMessage(err, "Impossible de mettre à jour votre profil."),
+        variant: "destructive",
+      });
     } finally {
       setSavingProfile(false);
     }
@@ -479,7 +484,12 @@ const Parametres = () => {
         handleLogout();
       }, 1500);
     } catch (err: any) {
-      toast({ title: "Erreur", description: err.response?.data?.error || err.message, variant: "destructive" });
+      const { getFriendlyErrorMessage } = await import("../lib/friendlyError");
+      toast({
+        title: "Erreur",
+        description: getFriendlyErrorMessage(err, "Impossible de modifier votre mot de passe. Vérifiez l'ancien mot de passe."),
+        variant: "destructive",
+      });
     } finally {
       setSavingPassword(false);
     }

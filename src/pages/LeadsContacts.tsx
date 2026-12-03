@@ -21,6 +21,7 @@ import {
   updateContactLead,
 } from '../api/leads';
 import type { ContactLead, ContactLeadStatus } from '../types/lead';
+import { MarketingAttributionCard } from '../components/demandes/MarketingAttributionCard';
 import { useToastStore } from '../store/toast';
 import { useAuthStore } from '../store/auth';
 import { hasPermission } from '../utils/permissions';
@@ -554,28 +555,26 @@ export default function LeadsContacts() {
                   </div>
                 </div>
               )}
-              {(selectedLead.utm_source ||
-                selectedLead.utm_medium ||
-                selectedLead.utm_campaign ||
-                selectedLead.gclid ||
-                selectedLead.landing_url) && (
-                <div className="sm:col-span-2 text-xs text-slate-600 pt-1 border-t border-slate-200">
-                  <strong>Attribution :</strong>{' '}
-                  {[
-                    selectedLead.utm_source &&
-                      `source=${selectedLead.utm_source}`,
-                    selectedLead.utm_medium &&
-                      `medium=${selectedLead.utm_medium}`,
-                    selectedLead.utm_campaign &&
-                      `campaign=${selectedLead.utm_campaign}`,
-                    selectedLead.gclid && `gclid=${selectedLead.gclid}`,
-                    selectedLead.landing_url &&
-                      `url=${selectedLead.landing_url}`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+              <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+                <div className="text-xs font-semibold text-slate-500 mb-1.5">
+                  Provenance marketing
                 </div>
-              )}
+                <MarketingAttributionCard
+                  compact
+                  attribution={selectedLead.marketing_attribution}
+                  fallback={{
+                    utm_source: selectedLead.utm_source,
+                    utm_medium: selectedLead.utm_medium,
+                    utm_campaign: selectedLead.utm_campaign,
+                    gclid: selectedLead.gclid,
+                    gbraid: selectedLead.gbraid,
+                    wbraid: selectedLead.wbraid,
+                    fbclid: selectedLead.fbclid,
+                    landing_url: selectedLead.landing_url,
+                    referrer: selectedLead.referrer,
+                  }}
+                />
+              </div>
             </div>
 
             <div className="space-y-3 mb-5">
