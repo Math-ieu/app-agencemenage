@@ -8,7 +8,7 @@ import { generateId } from "@/lib/blog-data";
 import {
   ArrowLeft, Eye, EyeOff, Save, Send, Phone, Link,
   Bold, Italic, List, ListOrdered, Quote, Undo, Redo,
-  Image as ImageIcon, X
+  Image as ImageIcon, X, Star
 } from "lucide-react";
 
 const generateSlug = (title) =>
@@ -26,8 +26,12 @@ const SERVICES = [
 ];
 
 const CATEGORIES = [
-  { id: 1, name: "Particuliers" },
-  { id: 2, name: "Entreprises" }
+  { id: 1, name: "Ménage à domicile" },
+  { id: 2, name: "Grand ménage et entretien" },
+  { id: 3, name: "Nettoyage après travaux" },
+  { id: 4, name: "Airbnb et conciergeries" },
+  { id: 5, name: "Nettoyage professionnel" },
+  { id: 6, name: "Gestion du personnel de nettoyage" },
 ];
 
 const st = {
@@ -360,8 +364,8 @@ export default function ArticleForm() {
 
   const [form, setForm] = useState<any>({
     title: "", slug: "", excerpt: "", content: "",
-    author: "Equipe Clean Cards", category: "Particuliers",
-    tags: [], status: "draft", publishedAt: today,
+    author: "Equipe Agence Ménage", category: "",
+    tags: [], status: "draft", isFeatured: false, publishedAt: today,
     gallery: [], recommendedServices: [],
     ctaContactLink: "/contact", ctaPhone: "+212 5 22 00 00 00",
     servicesSection: [], deletedImages: [],
@@ -371,8 +375,8 @@ export default function ArticleForm() {
     getBlogCategories().then(res => {
       const cats = res.data?.results || res.data || [];
       setDynamicCategories(cats);
-      if (cats.length > 0 && form.category === "Particuliers") {
-        setForm(prev => ({ ...prev, category: cats[0].id.toString() }));
+      if (cats.length > 0 && !id) {
+        setForm(prev => (prev.category ? prev : { ...prev, category: cats[0].id.toString() }));
       }
     }).catch(e => console.error(e));
 
@@ -393,6 +397,7 @@ export default function ArticleForm() {
           excerpt: article.excerpt || "",
           content: article.content || "",
           status: article.status || "draft",
+          isFeatured: Boolean(article.is_featured),
           category: article.category?.toString() || prev.category,
           author: article.author_name || article.author || prev.author,
 
@@ -435,6 +440,7 @@ export default function ArticleForm() {
       formData.append("excerpt", form.excerpt || "");
       formData.append("content", form.content || "");
       formData.append("status", publish ? "published" : form.status);
+      formData.append("is_featured", form.isFeatured ? "true" : "false");
       formData.append("category", form.category.toString());
 
       // Handle Tags
@@ -522,6 +528,12 @@ export default function ArticleForm() {
             {/* Main Content Preview */}
             <div style={st.card}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                {form.isFeatured && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#fef3c7", color: "#b45309", border: "1px solid #fcd34d", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
+                    <Star size={12} fill="#f59e0b" color="#d97706" />
+                    Article à la une
+                  </span>
+                )}
                 {form.tags.map(t => <span key={t} style={st.tag}>{t}</span>)}
               </div>
               <h2 style={{ margin: "0 0 8px", fontSize: 24, fontWeight: 700, color: "#0f172a" }}>{form.title || "Sans titre"}</h2>
@@ -666,6 +678,32 @@ export default function ArticleForm() {
                         <label style={st.label}>Date de publication</label>
                         <input type="date" value={form.publishedAt} onChange={(e) => updateField("publishedAt", e.target.value)} style={st.input} />
                       </div>
+                      <label style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 10,
+                        padding: "12px",
+                        borderRadius: 10,
+                        border: form.isFeatured ? "1px solid #f59e0b" : "1px solid #e2e8f0",
+                        background: form.isFeatured ? "#fffbeb" : "#f8fafc",
+                        cursor: "pointer",
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(form.isFeatured)}
+                          onChange={(e) => updateField("isFeatured", e.target.checked)}
+                          style={{ marginTop: 2, accentColor: "#d97706", width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span>
+                          <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: "#0f172a" }}>
+                            <Star size={14} fill={form.isFeatured ? "#f59e0b" : "none"} color={form.isFeatured ? "#d97706" : "#64748b"} />
+                            Désigner comme article à la une
+                          </span>
+                          <span style={{ display: "block", fontSize: 11.5, color: "#64748b", marginTop: 3, lineHeight: 1.4 }}>
+                            Cet article sera mis en avant en tête du blog. Un seul article peut être à la une à la fois.
+                          </span>
+                        </span>
+                      </label>
                     </div>
                   </div>
 
@@ -709,6 +747,32 @@ export default function ArticleForm() {
                       <label style={st.label}>Date de publication</label>
                       <input type="date" value={form.publishedAt} onChange={(e) => updateField("publishedAt", e.target.value)} style={st.input} />
                     </div>
+                    <label style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 10,
+                      padding: "12px",
+                      borderRadius: 10,
+                      border: form.isFeatured ? "1px solid #f59e0b" : "1px solid #e2e8f0",
+                      background: form.isFeatured ? "#fffbeb" : "#f8fafc",
+                      cursor: "pointer",
+                    }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.isFeatured)}
+                        onChange={(e) => updateField("isFeatured", e.target.checked)}
+                        style={{ marginTop: 2, accentColor: "#d97706", width: 16, height: 16, flexShrink: 0 }}
+                      />
+                      <span>
+                        <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: "#0f172a" }}>
+                          <Star size={14} fill={form.isFeatured ? "#f59e0b" : "none"} color={form.isFeatured ? "#d97706" : "#64748b"} />
+                          Désigner comme article à la une
+                        </span>
+                        <span style={{ display: "block", fontSize: 11.5, color: "#64748b", marginTop: 3, lineHeight: 1.4 }}>
+                          Cet article sera mis en avant en tête du blog. Un seul article peut être à la une à la fois.
+                        </span>
+                      </span>
+                    </label>
                   </div>
                 </div>
 

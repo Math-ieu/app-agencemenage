@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
   LayoutDashboard, Plus, FileText, Send, Edit,
   Search, Calendar as CalendarIcon, Edit2, Eye, Trash2,
-  ChevronDown
+  ChevronDown, Star
 } from "lucide-react";
 import { getBlogPosts, deleteBlogPost, updateBlogPost } from '../../api/client';
 import { useNavigate } from 'react-router-dom';
@@ -72,6 +72,19 @@ export default function Blog() {
         fetchArticles();
      } catch(e) {
         toast.error('Erreur lors de la modification du statut');
+     }
+  };
+
+  const handleFeaturedToggle = async (article: any) => {
+     const nextFeatured = !article.is_featured;
+     try {
+        const formData = new FormData();
+        formData.append('is_featured', nextFeatured ? 'true' : 'false');
+        await updateBlogPost(article.slug || article.id, formData);
+        toast.success(nextFeatured ? 'Article désigné à la une' : 'Article retiré de la une');
+        fetchArticles();
+     } catch {
+        toast.error('Impossible de modifier la mise à la une pour le moment');
      }
   };
 
@@ -209,6 +222,7 @@ export default function Blog() {
             onEdit={() => handleEdit(article)}
             onDelete={() => handleDelete(article)}
             onTogglePublish={() => handlePublishToggle(article)}
+            onToggleFeatured={() => handleFeaturedToggle(article)}
             canEdit={canEdit}
             canPublish={canPublish}
           />
@@ -245,7 +259,7 @@ function StatCard({ icon, iconBg, iconColor, value, label }: any) {
   );
 }
 
-function ArticleCard({ article, onEdit, onDelete, onTogglePublish, canEdit, canPublish }: any) {
+function ArticleCard({ article, onEdit, onDelete, onTogglePublish, onToggleFeatured, canEdit, canPublish }: any) {
   const [hovered, setHovered] = useState(false);
 
   // Format date nicely
@@ -253,6 +267,7 @@ function ArticleCard({ article, onEdit, onDelete, onTogglePublish, canEdit, canP
   const formattedDate = dateStr ? new Date(dateStr).toLocaleDateString('fr-FR') : '';
 
   const isPublished = article.status === 'published';
+  const isFeatured = Boolean(article.is_featured);
 
   return (
     <div
@@ -260,7 +275,7 @@ function ArticleCard({ article, onEdit, onDelete, onTogglePublish, canEdit, canP
       onMouseLeave={() => setHovered(false)}
       style={{
         background: 'white',
-        border: `1px solid ${hovered ? '#e2e8f0' : '#f1f5f9'}`,
+        border: `1px solid ${isFeatured ? '#fcd34d' : (hovered ? '#e2e8f0' : '#f1f5f9')}`,
         borderRadius: '12px',
         padding: '16px',
         display: 'flex',
@@ -276,6 +291,12 @@ function ArticleCard({ article, onEdit, onDelete, onTogglePublish, canEdit, canP
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: '1 1 260px', minWidth: 0 }}>
         {/* Badges */}
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {isFeatured && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#fef3c7', color: '#b45309', border: '1px solid #fcd34d', fontSize: '11px', fontWeight: '600', padding: '3px 10px', borderRadius: '20px' }}>
+              <Star size={11} fill="#f59e0b" color="#d97706" />
+              À la une
+            </span>
+          )}
           {isPublished ? (
             <span style={{ background: '#dcfce7', color: '#15803d', fontSize: '11px', fontWeight: '600', padding: '3px 10px', borderRadius: '20px' }}>
               Publié
@@ -317,6 +338,18 @@ function ArticleCard({ article, onEdit, onDelete, onTogglePublish, canEdit, canP
         display: 'flex', alignItems: 'center', gap: '6px',
         flexShrink: 0,
       }}>
+        {(canEdit || canPublish) && (
+          <ActionBtn
+            title={isFeatured ? "Retirer de la une" : "Désigner comme article à la une"}
+            onClick={onToggleFeatured}
+            hoverColor="#d97706"
+            hoverBg="#fef3c7"
+            active={isFeatured}
+            activeColor="#d97706"
+            activeBg="#fffbeb"
+            icon={<Star size={16} fill={isFeatured ? "#f59e0b" : "none"} />}
+          />
+        )}
         {canEdit && (
           <ActionBtn title="Éditer" onClick={onEdit} hoverColor="#0ea5e9" hoverBg="#e0f2fe" icon={<Edit2 size={16} />} />
         )}
@@ -346,7 +379,7 @@ function ArticleCard({ article, onEdit, onDelete, onTogglePublish, canEdit, canP
   );
 }
 
-function ActionBtn({ icon, title, hoverColor, hoverBg, onClick }: any) {
+function ActionBtn({ icon, title, hoverColor, hoverBg, active, activeColor, activeBg, onClick }: any) {
   const [hovered, setHovered] = useState(false);
   return (
     <button
@@ -355,10 +388,12 @@ function ActionBtn({ icon, title, hoverColor, hoverBg, onClick }: any) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        width: '34px', height: '34px', border: '1px solid #e2e8f0', cursor: 'pointer',
+        width: '34px', height: '34px',
+        border: `1px solid ${active ? '#fcd34d' : '#e2e8f0'}`,
+        cursor: 'pointer',
         borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: hovered ? hoverBg : '#ffffff',
-        color: hovered ? hoverColor : '#64748b',
+        background: hovered ? hoverBg : (active ? activeBg : '#ffffff'),
+        color: hovered ? hoverColor : (active ? activeColor : '#64748b'),
         transition: 'background 0.15s, color 0.15s, border-color 0.15s',
       }}
     >
