@@ -11,9 +11,10 @@ import { CreateOffreSimpleModal, type PromoFormState } from './marketing/CreateO
 import { CreateOffreBdModal } from './marketing/CreateOffreBdModal';
 import { CreateGesteModal, type GesteFormState } from './marketing/CreateGesteModal';
 import { CreateCampagneModal, type CampagneFormState } from './marketing/CreateCampagneModal';
+import { AttributionRoasTab } from './marketing/AttributionRoasTab';
 import './Marketing.css';
 
-type MarketingTab = 'codes' | 'gestes' | 'campagnes';
+type MarketingTab = 'codes' | 'gestes' | 'campagnes' | 'roas';
 type SegmentLabel = 'tous' | 'particulier' | 'entreprise' | 'nouveaux';
 
 interface PromoCodeItem {
@@ -515,7 +516,9 @@ export default function Marketing() {
       ? 'Codes promo & Offres'
       : activeTab === 'gestes'
         ? 'Gestes commerciaux'
-        : 'Campagnes marketing';
+        : activeTab === 'campagnes'
+          ? 'Campagnes marketing'
+          : 'Attribution & ROAS (P2)';
 
   const createLabel =
     activeTab === 'codes'
@@ -586,6 +589,7 @@ export default function Marketing() {
         <button type="button" className={activeTab === 'codes' ? 'active active-codes' : ''} onClick={() => setActiveTab('codes')}>Codes promo</button>
         <button type="button" className={activeTab === 'gestes' ? 'active active-gestes' : ''} onClick={() => setActiveTab('gestes')}>Gestes commerciaux</button>
         <button type="button" className={activeTab === 'campagnes' ? 'active active-campagnes' : ''} onClick={() => setActiveTab('campagnes')}>Campagnes</button>
+        <button type="button" className={activeTab === 'roas' ? 'active active-roas' : ''} onClick={() => setActiveTab('roas')}>Attribution & ROAS</button>
       </div>
 
       <div className="mk-section-head" style={{ position: 'relative' }}>
@@ -1065,6 +1069,8 @@ export default function Marketing() {
           </div>
         </>
       )}
+
+      {activeTab === 'roas' && <AttributionRoasTab />}
 
       {showCreatePromo && promoForm.promo_type === 'simple' && (
         <CreateOffreSimpleModal

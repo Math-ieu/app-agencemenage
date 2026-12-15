@@ -19,6 +19,8 @@ export interface ContactLead {
   email: string;
   city: string;
   service: string;
+  secteur_activite?: string;
+  mode_contact_prefere?: string;
   booking_reference?: string;
   notes: string;
   statut: ContactLeadStatus;

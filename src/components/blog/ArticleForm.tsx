@@ -364,10 +364,11 @@ export default function ArticleForm() {
 
   const [form, setForm] = useState<any>({
     title: "", slug: "", excerpt: "", content: "",
-    author: "Equipe Agence Ménage", category: "",
+    author: "Équipe Agence Ménage", category: "",
+    metaTitle: "", metaDescription: "",
     tags: [], status: "draft", isFeatured: false, publishedAt: today,
     gallery: [], recommendedServices: [],
-    ctaContactLink: "/contact", ctaPhone: "+212 5 22 00 00 00",
+    ctaContactLink: "/contact", ctaPhone: "+212 5 22 20 02 39",
     servicesSection: [], deletedImages: [],
   });
 
@@ -399,7 +400,10 @@ export default function ArticleForm() {
           status: article.status || "draft",
           isFeatured: Boolean(article.is_featured),
           category: article.category?.toString() || prev.category,
-          author: article.author_name || article.author || prev.author,
+          author: article.author_display_name || article.author_name || "Équipe Agence Ménage",
+          metaTitle: article.meta_title || "",
+          metaDescription: article.meta_description || "",
+          publishedAt: article.published_at ? String(article.published_at).slice(0, 10) : prev.publishedAt,
 
           tags: (article.tags || []).map(t => t.name),
           gallery: (article.gallery || []).map(img => ({
@@ -436,11 +440,21 @@ export default function ArticleForm() {
     try {
       const formData = new FormData();
       formData.append("title", form.title);
-      if (!isEditing) formData.append("slug", form.slug || generateSlug(form.title));
+      if (form.slug && form.slug.trim()) {
+        formData.append("slug", form.slug.trim());
+      } else if (!isEditing) {
+        formData.append("slug", generateSlug(form.title));
+      }
       formData.append("excerpt", form.excerpt || "");
       formData.append("content", form.content || "");
       formData.append("status", publish ? "published" : form.status);
       formData.append("is_featured", form.isFeatured ? "true" : "false");
+      formData.append("author_display_name", (form.author || "").trim());
+      formData.append("meta_title", (form.metaTitle || "").trim());
+      formData.append("meta_description", (form.metaDescription || "").trim());
+      if (form.publishedAt) {
+        formData.append("published_at", `${form.publishedAt}T08:00:00Z`);
+      }
       formData.append("category", form.category.toString());
 
       // Handle Tags
@@ -723,8 +737,16 @@ export default function ArticleForm() {
                   <h3 style={{ fontSize: 14, fontWeight: 600, color: "#0f172a", margin: "0 0 16px" }}>Parametres</h3>
                   <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                     <div>
-                      <label style={st.label}>Auteur</label>
-                      <input type="text" value={form.author} onChange={(e) => updateField("author", e.target.value)} style={st.input} />
+                      <label style={st.label}>Auteur affiché (défaut : Équipe Agence Ménage)</label>
+                      <input type="text" value={form.author} onChange={(e) => updateField("author", e.target.value)} placeholder="Équipe Agence Ménage" style={st.input} />
+                    </div>
+                    <div>
+                      <label style={st.label}>Meta Title SEO</label>
+                      <input type="text" maxLength={160} value={form.metaTitle || ""} onChange={(e) => updateField("metaTitle", e.target.value)} placeholder="Titre SEO (facultatif)" style={st.input} />
+                    </div>
+                    <div>
+                      <label style={st.label}>Meta Description SEO</label>
+                      <textarea rows={2} maxLength={320} value={form.metaDescription || ""} onChange={(e) => updateField("metaDescription", e.target.value)} placeholder="Description SEO (facultatif)" style={{ ...st.input, resize: "vertical" }} />
                     </div>
                     <div>
                       <label style={st.label}>Categorie</label>

@@ -432,6 +432,16 @@ export const updateCampaign = (id: number, data: Record<string, unknown>) => api
 export const deleteCampaign = (id: number) => apiClient.delete(`/api/marketing/campagnes/${id}/`);
 export const sendCampaign = (id: number) => apiClient.post(`/api/marketing/campagnes/${id}/send/`);
 
+// TRACKING P2 — Attribution, Dépenses Pub & ROAS
+export const getCrmRoasReport = (params?: Record<string, unknown>) =>
+  apiClient.get('/api/tracking/crm-roas-report/', { params });
+export const getAdSpend = (params?: Record<string, unknown>) =>
+  apiClient.get('/api/marketing/ad-spend/', { params });
+export const createAdSpend = (data: Record<string, unknown>) =>
+  apiClient.post('/api/marketing/ad-spend/', data);
+export const deleteAdSpend = (id: number) =>
+  apiClient.delete(`/api/marketing/ad-spend/${id}/`);
+
 export const getClientActionLogs = (id: number) => apiClient.get(`/api/clients/${id}/action_logs/`);
 
 // ─── Subscription Planning ───────────────────────────────────────────────────

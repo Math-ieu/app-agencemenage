@@ -57,6 +57,12 @@ const SERVICE_OPTIONS = [
   'Nettoyage d’urgence',
 ];
 
+const CONTACT_MODE_LABELS: Record<string, string> = {
+  telephone: 'Téléphone',
+  whatsapp: 'WhatsApp',
+  email: 'E-mail',
+};
+
 function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -85,6 +91,8 @@ export default function LeadsContacts() {
   const [leads, setLeads] = useState<ContactLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | ContactLeadStatus>('all');
+  const [sectorFilter, setSectorFilter] = useState<string>('all');
+  const [contactModeFilter, setContactModeFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
 
   const [selectedLead, setSelectedLead] = useState<ContactLead | null>(null);
@@ -131,10 +139,29 @@ export default function LeadsContacts() {
     return { total, nouveaux, enCours, convertis };
   }, [leads]);
 
+  const availableSectors = useMemo(() => {
+    const set = new Set<string>();
+    leads.forEach((l) => {
+      if (l.secteur_activite && l.secteur_activite.trim()) {
+        set.add(l.secteur_activite.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [leads]);
+
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((lead) => {
       if (statusFilter !== 'all' && lead.statut !== statusFilter) {
+        return false;
+      }
+      if (sectorFilter !== 'all' && (lead.secteur_activite || '').trim() !== sectorFilter) {
+        return false;
+      }
+      if (
+        contactModeFilter !== 'all' &&
+        (lead.mode_contact_prefere || '').trim().toLowerCase() !== contactModeFilter
+      ) {
         return false;
       }
       if (!q) return true;
@@ -145,6 +172,8 @@ export default function LeadsContacts() {
         lead.email,
         lead.city,
         lead.service,
+        lead.secteur_activite,
+        lead.mode_contact_prefere,
         lead.notes,
         lead.utm_source,
         lead.utm_campaign,
@@ -154,7 +183,7 @@ export default function LeadsContacts() {
         .toLowerCase()
         .includes(q);
     });
-  }, [leads, statusFilter, search]);
+  }, [leads, statusFilter, sectorFilter, contactModeFilter, search]);
 
   const openDetailModal = (lead: ContactLead) => {
     setSelectedLead(lead);
@@ -285,15 +314,41 @@ export default function LeadsContacts() {
               </button>
             ))}
           </div>
-          <div className="leads-search-box">
-            <Search size={15} className="leads-search-icon" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher entreprise, téléphone, ville, UTM..."
-              className="leads-search-input"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrer par secteur d'activité"
+              value={sectorFilter}
+              onChange={(e) => setSectorFilter(e.target.value)}
+              className="text-xs px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700"
+            >
+              <option value="all">Tous les secteurs</option>
+              {availableSectors.map((sec) => (
+                <option key={sec} value={sec}>
+                  {sec}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filtrer par mode de contact préféré"
+              value={contactModeFilter}
+              onChange={(e) => setContactModeFilter(e.target.value)}
+              className="text-xs px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700"
+            >
+              <option value="all">Tous les contacts</option>
+              <option value="telephone">Téléphone</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="email">E-mail</option>
+            </select>
+            <div className="leads-search-box">
+              <Search size={15} className="leads-search-icon" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Rechercher entreprise, téléphone, secteur, ville, UTM..."
+                className="leads-search-input"
+              />
+            </div>
           </div>
         </div>
 
@@ -385,6 +440,22 @@ export default function LeadsContacts() {
                           <div className="text-xs text-slate-500">
                             {lead.channel_display || lead.channel}
                           </div>
+                          {(lead.secteur_activite || lead.mode_contact_prefere) && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {lead.secteur_activite && (
+                                <span className="lead-utm-pill">
+                                  {lead.secteur_activite}
+                                </span>
+                              )}
+                              {lead.mode_contact_prefere && (
+                                <span className="lead-utm-pill">
+                                  Contact :{' '}
+                                  {CONTACT_MODE_LABELS[lead.mode_contact_prefere.toLowerCase()] ||
+                                    lead.mode_contact_prefere}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td>
                           {lead.utm_source || lead.utm_campaign || lead.gclid ? (
@@ -535,6 +606,25 @@ export default function LeadsContacts() {
                 </div>
                 <div className="font-semibold text-slate-900">
                   {selectedLead.service || '—'}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-slate-500">
+                  Secteur d&apos;activité
+                </div>
+                <div className="font-semibold text-slate-900">
+                  {selectedLead.secteur_activite || '—'}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-slate-500">
+                  Mode de contact préféré
+                </div>
+                <div className="font-semibold text-slate-900">
+                  {selectedLead.mode_contact_prefere
+                    ? CONTACT_MODE_LABELS[selectedLead.mode_contact_prefere.toLowerCase()] ||
+                      selectedLead.mode_contact_prefere
+                    : '—'}
                 </div>
               </div>
               <div>

@@ -25,6 +25,12 @@ export interface ActivePromoBanner {
   services: string[];
 }
 
+export interface KeyFigureItem {
+  key: string;
+  value: string;
+  label: string;
+}
+
 export interface SiteConfig {
   id: string;
   phone_mobile_1: string;
@@ -49,6 +55,9 @@ export interface SiteConfig {
   // Déploiement Marrakech (V3.2)
   marrakech_status?: MarrakechStatus;
   marrakech_services?: Partial<MarrakechServicesConfig>;
+  // Chiffres clés administrables (A09 / R-02)
+  key_figures?: KeyFigureItem[];
+  key_figures_period?: string;
   // Bandeau promotionnel CMS (V3.2)
   promo_banner_enabled?: boolean;
   promo_banner_campaign_id?: string;

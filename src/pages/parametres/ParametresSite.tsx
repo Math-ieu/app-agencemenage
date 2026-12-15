@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { getSiteConfig, updateSiteConfig } from "../../api/site";
 import type {
   SiteConfig,
+  KeyFigureItem,
   MarrakechServicesConfig,
   MarrakechStatus,
   PromoBannerAudience,
@@ -127,10 +128,23 @@ function extractApiErrorMessage(err: any): string {
   );
 }
 
+const DEFAULT_KEY_FIGURES: KeyFigureItem[] = [
+  { key: "clients_abonnes", value: "100", label: "clients abonnés" },
+  { key: "prestations_semaine", value: "150", label: "prestations / semaine" },
+  { key: "conciergeries_partenaires", value: "25", label: "conciergeries partenaires" },
+  { key: "logements_airbnb", value: "75", label: "logements Airbnb entretenus" },
+  { key: "demandes_particuliers_mois", value: "450", label: "demandes de particuliers / mois" },
+];
+
 function normalizeLoadedConfig(data: SiteConfig): SiteConfig {
   return {
     ...data,
-    marrakech_status: data.marrakech_status || "coming_soon",
+    marrakech_status: data.marrakech_status || "active",
+    key_figures:
+      Array.isArray(data.key_figures) && data.key_figures.length > 0
+        ? data.key_figures
+        : DEFAULT_KEY_FIGURES.map((item) => ({ ...item })),
+    key_figures_period: data.key_figures_period || "Novembre 2026",
     marrakech_services: {
       ...DEFAULT_MARRAKECH_SERVICES,
       ...(data.marrakech_services || {}),
@@ -1086,6 +1100,69 @@ export default function ParametresSite() {
                     Aucun numéro enregistré pour les alertes WhatsApp.
                   </p>
                 )}
+              </div>
+            </div>
+          </div>
+
+          {/* Chiffres clés du site (R-02 / Arbitrage A09) */}
+          <div className="ps-card">
+            <div className="ps-card-header">
+              <div className="ps-card-icon ps-icon-teal">
+                <Tag size={18} />
+              </div>
+              <div>
+                <h2 className="ps-card-title">Chiffres clés affichés sur le site (A09)</h2>
+                <p className="ps-card-subtitle">
+                  Modifiables sans intervention technique (page d&apos;accueil et page À propos).
+                </p>
+              </div>
+            </div>
+            <div className="ps-card-body">
+              <div className="ps-field" style={{ maxWidth: "320px", marginBottom: "14px" }}>
+                <label className="ps-label">Période de référence</label>
+                <input
+                  type="text"
+                  value={config.key_figures_period || "Novembre 2026"}
+                  onChange={(e) => handleChange("key_figures_period", e.target.value)}
+                  placeholder="Novembre 2026"
+                  className="ps-input"
+                />
+              </div>
+              <div style={{ display: "grid", gap: "10px" }}>
+                {(config.key_figures || DEFAULT_KEY_FIGURES).map((item, idx) => (
+                  <div
+                    key={item.key || idx}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "140px minmax(0, 1fr)",
+                      gap: "10px",
+                      alignItems: "center",
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={item.value}
+                      onChange={(e) => {
+                        const list = [...(config.key_figures || DEFAULT_KEY_FIGURES)];
+                        list[idx] = { ...list[idx], value: e.target.value };
+                        handleChange("key_figures", list);
+                      }}
+                      placeholder="Valeur"
+                      className="ps-input font-mono"
+                    />
+                    <input
+                      type="text"
+                      value={item.label}
+                      onChange={(e) => {
+                        const list = [...(config.key_figures || DEFAULT_KEY_FIGURES)];
+                        list[idx] = { ...list[idx], label: e.target.value };
+                        handleChange("key_figures", list);
+                      }}
+                      placeholder="Intitulé"
+                      className="ps-input"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           </div>
