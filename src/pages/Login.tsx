@@ -11,6 +11,7 @@ import { normalizeRole } from '../utils/permissions';
 export default function LoginPage() {
   const [loginVal, setLoginVal] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -33,7 +34,7 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const { data } = await login(loginVal, password);
+      const { data } = await login(loginVal, password, rememberMe);
       setAuth(data.user);
       
       const role = normalizeRole(data.user?.role);
@@ -573,7 +574,12 @@ export default function LoginPage() {
 
             <div className="lp-row">
               <label className="lp-remember">
-                <input type="checkbox" id="remember" />
+                <input
+                  type="checkbox"
+                  id="remember"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />
                 Se souvenir de moi
               </label>
               <a href="#" onClick={(e) => { e.preventDefault(); setShowForgot(true); }} className="lp-forgot">Mot de passe oublié ?</a>

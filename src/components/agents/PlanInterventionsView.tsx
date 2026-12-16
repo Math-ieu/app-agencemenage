@@ -17,7 +17,7 @@ import {
   RotateCw,
   User as UserIcon,
 } from 'lucide-react';
-import { getDemandes, getAgents, API_URL } from '../../api/client';
+import { getDemandes, getAgents, API_URL, toSameOriginApiUrl } from '../../api/client';
 import { getDemandeStartDate, getDemandeStartTime } from '../../utils/pricing';
 import { encodeId } from '../../utils/obfuscation';
 
@@ -30,7 +30,7 @@ function getPhotoUrl(photo?: string | null): string | null {
   if (!photo || typeof photo !== 'string') return null;
   const trimmed = photo.trim();
   if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return null;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return toSameOriginApiUrl(trimmed);
   const base = API_URL.replace(/\/+$/, '');
   const path = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${base}${path}`;

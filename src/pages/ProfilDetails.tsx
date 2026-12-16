@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   getAgent, getMissions, getFeedbacks,
   updateAgent, deleteAgent, fetchSecureDocBlob, getDemandes, sendProfilToDemande,
-  getAgentHistory, getDemandesHistorique, API_URL
+  getAgentHistory, getDemandesHistorique, API_URL, toSameOriginApiUrl
 } from '../api/client';
 import { decodeId, encodeId } from '../utils/obfuscation';
 import {
@@ -882,7 +882,7 @@ export default function ProfilDetails() {
       URL.revokeObjectURL(blobUrl);
     } catch (err) {
       console.error('Download error:', err);
-      const finalUrl = (url.startsWith('/') && !url.startsWith('//')) ? `${API_URL}${url}` : url;
+      const finalUrl = (url.startsWith('/') && !url.startsWith('//')) ? `${API_URL}${url}` : toSameOriginApiUrl(url);
       if (finalUrl.startsWith('http://') || finalUrl.startsWith('https://')) {
         window.open(finalUrl, '_blank', 'noopener,noreferrer');
       }

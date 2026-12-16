@@ -1,7 +1,7 @@
 {
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|media/).*)",
       "headers": [
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
@@ -17,7 +17,35 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/api/(.*)",
+      "has": [
+        { "type": "host", "value": "test-backoffice.agencemenage.ma" }
+      ],
+      "destination": "https://agence-menage-api-preproduction.up.railway.app/api/$1"
+    },
+    {
+      "source": "/media/(.*)",
+      "has": [
+        { "type": "host", "value": "test-backoffice.agencemenage.ma" }
+      ],
+      "destination": "https://agence-menage-api-preproduction.up.railway.app/media/$1"
+    },
+    {
+      "source": "/api/(.*)",
+      "has": [
+        { "type": "host", "value": "app.agencemenage.ma" }
+      ],
+      "destination": "https://agencemenage-api.up.railway.app/api/$1"
+    },
+    {
+      "source": "/media/(.*)",
+      "has": [
+        { "type": "host", "value": "app.agencemenage.ma" }
+      ],
+      "destination": "https://agencemenage-api.up.railway.app/media/$1"
+    },
+    {
+      "source": "/((?!api/|media/).*)",
       "destination": "/index.html"
     }
   ]

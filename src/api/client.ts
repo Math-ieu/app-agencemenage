@@ -1,6 +1,38 @@
 import axios from 'axios';
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
+const SAME_ORIGIN_CRM_HOSTS = new Set([
+  'test-backoffice.agencemenage.ma',
+  'app.agencemenage.ma',
+]);
+
+export const ENV_API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
+
+export const USE_SAME_ORIGIN_PROXY =
+  typeof window !== 'undefined' && SAME_ORIGIN_CRM_HOSTS.has(window.location.hostname);
+
+export const API_URL = USE_SAME_ORIGIN_PROXY ? '' : ENV_API_URL;
+
+export function toSameOriginApiUrl(url: string): string {
+  if (!USE_SAME_ORIGIN_PROXY || !url) return url;
+  const trimmed = url.trim();
+  if (ENV_API_URL && trimmed.startsWith(`${ENV_API_URL}/`)) {
+    return trimmed.slice(ENV_API_URL.length);
+  }
+  try {
+    if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+      const parsed = new URL(trimmed);
+      if (
+        parsed.hostname.endsWith('.up.railway.app') &&
+        (parsed.pathname.startsWith('/api/') || parsed.pathname.startsWith('/media/'))
+      ) {
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    }
+  } catch {
+    // URL non absolue ou invalide : on conserve telle quelle
+  }
+  return trimmed;
+}
 
 export const apiClient = axios.create({
   baseURL: API_URL,
@@ -11,6 +43,7 @@ export const apiClient = axios.create({
 });
 
 let isRefreshing = false;
+let isRedirectingToLogin = false;
 let failedQueue: Array<{ resolve: (value?: unknown) => void; reject: (err: unknown) => void }> = [];
 
 const pendingRequests = new Set<string>();
@@ -27,6 +60,9 @@ const getRequestKey = (config: any): string | null => {
 };
 
 apiClient.interceptors.request.use((config) => {
+  if (config.url) {
+    config.url = toSameOriginApiUrl(config.url);
+  }
   if (config.method?.toLowerCase() === 'get') {
     config.params = { ...config.params, _t: Date.now() };
   } else {
@@ -81,6 +117,7 @@ apiClient.interceptors.response.use(
       }
 
       if (isRefreshing) {
+        originalRequest._retry = true;
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         }).then(() => {
@@ -93,12 +130,20 @@ apiClient.interceptors.response.use(
 
       try {
         await axios.post(`${API_URL}/api/auth/refresh/`, {}, { withCredentials: true });
+        isRedirectingToLogin = false;
         processQueue(null);
         return apiClient(originalRequest);
       } catch (err) {
         processQueue(err);
-        localStorage.removeItem('auth-storage');
-        window.location.href = '/login';
+        try {
+          localStorage.removeItem('auth-storage');
+        } catch {
+          // Ignore storage access errors
+        }
+        if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !isRedirectingToLogin) {
+          isRedirectingToLogin = true;
+          window.location.href = '/login';
+        }
         return Promise.reject(err);
       } finally {
         isRefreshing = false;
@@ -111,8 +156,8 @@ apiClient.interceptors.response.use(
 export default apiClient;
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
-export const login = (email: string, password: string) =>
-  apiClient.post('/api/auth/login/', { email, password });
+export const login = (email: string, password: string, rememberMe = true) =>
+  apiClient.post('/api/auth/login/', { email, password, remember_me: rememberMe });
 
 export const logout = () => apiClient.post('/api/auth/logout/');
 

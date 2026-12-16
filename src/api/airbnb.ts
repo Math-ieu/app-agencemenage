@@ -1,4 +1,4 @@
-import { apiClient, API_URL } from './client';
+import { apiClient, API_URL, toSameOriginApiUrl } from './client';
 import type {
   AirbnbConfig,
   AirbnbStats,
@@ -638,7 +638,7 @@ export function resolveAirbnbMediaUrl(url?: string | null): string {
   }
   const lower = trimmed.toLowerCase();
   if (lower.startsWith('https://') || lower.startsWith('http://') || lower.startsWith('blob:')) {
-    return trimmed;
+    return toSameOriginApiUrl(trimmed);
   }
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return `${API_URL.replace(/\/+$/, '')}${trimmed}`;
