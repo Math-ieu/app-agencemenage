@@ -1,14 +1,17 @@
+import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRightCircle,
   Building2,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   ExternalLink,
   Inbox,
   Info,
   Loader2,
+  Mail,
   MapPin,
   MessageCircle,
   Phone,
@@ -16,6 +19,7 @@ import {
   Save,
   Search,
   Trash2,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -67,6 +71,21 @@ const CONTACT_MODE_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp',
   email: 'E-mail',
 };
+
+const EDITABLE_STATUSES: Array<{ value: ContactLeadStatus; label: string }> = [
+  { value: 'nouveau', label: 'Nouveau' },
+  { value: 'contacte', label: 'Contacté' },
+  { value: 'qualifie', label: 'Qualifié' },
+  { value: 'archive', label: 'Sans suite' },
+];
+
+function getInitials(name: string): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  const first = parts[0][0] || '';
+  const second = parts.length > 1 ? parts[1][0] || '' : parts[0][1] || '';
+  return (first + second).toUpperCase();
+}
 
 function isNonCommercialLead(lead: ContactLead): boolean {
   const seg = (lead.segment || '').toLowerCase();
@@ -671,248 +690,312 @@ export default function LeadsContacts() {
         </div>
       </div>
 
-      {selectedLead && (
-        <div
-          className="lead-modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedLead(null);
-          }}
-        >
+      {selectedLead && (() => {
+        const lead = selectedLead;
+        const nonCommercial = isNonCommercialLead(lead);
+        const waHref = formatWaHref(lead.phone);
+        const contactMode = lead.mode_contact_prefere
+          ? CONTACT_MODE_LABELS[lead.mode_contact_prefere.toLowerCase()] || lead.mode_contact_prefere
+          : '';
+        const isDirty =
+          editCommercialNotes !== (lead.commercial_notes || '') ||
+          (lead.statut !== 'converti' && editStatut !== lead.statut);
+        const infoItems: Array<{ icon: React.ReactNode; label: string; value: React.ReactNode; wide?: boolean }> = [
+          {
+            icon: <Phone size={15} />,
+            label: 'Téléphone',
+            value: lead.phone ? (
+              <a href={`tel:${lead.phone}`} className="lm-link">
+                {lead.phone}
+              </a>
+            ) : '',
+          },
+          {
+            icon: <Mail size={15} />,
+            label: 'E-mail',
+            value: lead.email ? (
+              <a href={`mailto:${lead.email}`} className="lm-link lm-break">
+                {lead.email}
+              </a>
+            ) : '',
+          },
+          { icon: <User size={15} />, label: 'Interlocuteur', value: lead.contact_name },
+          { icon: <MapPin size={15} />, label: 'Ville / Sites', value: lead.city },
+          { icon: <ClipboardList size={15} />, label: 'Service demandé', value: lead.service },
+          { icon: <Building2 size={15} />, label: "Secteur d'activité", value: lead.secteur_activite },
+          { icon: <MessageCircle size={15} />, label: 'Mode de contact préféré', value: contactMode },
+        ];
+
+        return (
           <div
-            className="lead-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="lead-modal-title"
+            className="lm-backdrop"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedLead(null);
+            }}
           >
-            <div className="lead-modal-header">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
-                    Contact #{selectedLead.id}
-                  </span>
-                  <span className={`lead-status-badge lead-status-${selectedLead.statut}`}>
-                    {STATUS_LABELS[selectedLead.statut] || selectedLead.statut}
-                  </span>
+            <div className="lm" role="dialog" aria-modal="true" aria-labelledby="lead-modal-title">
+              {/* En-tête */}
+              <header className="lm-header">
+                <div className="lm-header-main">
+                  <div className="lm-avatar" aria-hidden="true">
+                    {getInitials(lead.entity_name || lead.contact_name)}
+                  </div>
+                  <div className="lm-head-text">
+                    <div className="lm-head-meta">
+                      <span className="lm-id">Contact #{lead.id}</span>
+                      <span className={`lead-status-badge lead-status-${lead.statut}`}>
+                        {STATUS_LABELS[lead.statut] || lead.statut}
+                      </span>
+                    </div>
+                    <h2 id="lead-modal-title" className="lm-title">
+                      {lead.entity_name || lead.contact_name || 'Contact sans nom'}
+                    </h2>
+                    <p className="lm-subtitle">
+                      Reçu le {formatDateTime(lead.created_at)}
+                      {(lead.channel_display || lead.channel) && (
+                        <>
+                          <span className="lm-dot">•</span>
+                          {lead.channel_display || lead.channel}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedLead(null)}
+                    className="lm-close"
+                    aria-label="Fermer la fenêtre"
+                  >
+                    <X size={18} />
+                  </button>
                 </div>
-                <h2 id="lead-modal-title" className="lead-modal-title">
-                  {selectedLead.entity_name}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Reçu le {formatDateTime(selectedLead.created_at)} ·{' '}
-                  {selectedLead.channel_display || selectedLead.channel}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedLead(null)}
-                className="lead-modal-close"
-                aria-label="Fermer la fenêtre"
-              >
-                <X size={18} />
-              </button>
-            </div>
 
-            <div className="lead-modal-body">
-              <div className="lead-info-grid">
-                <div className="min-w-0">
-                  <div className="lead-info-label">Téléphone</div>
-                  <div className="lead-info-value font-bold">
-                    <a href={`tel:${selectedLead.phone}`} className="text-teal-800 hover:underline">
-                      {selectedLead.phone}
+                <div className="lm-quick-actions">
+                  {lead.phone && (
+                    <a href={`tel:${lead.phone}`} className="lm-chip">
+                      <Phone size={14} /> Appeler
                     </a>
-                  </div>
+                  )}
+                  {waHref && (
+                    <a href={waHref} target="_blank" rel="noopener noreferrer" className="lm-chip lm-chip-wa">
+                      <MessageCircle size={14} /> WhatsApp
+                    </a>
+                  )}
+                  {lead.email && (
+                    <a href={`mailto:${lead.email}`} className="lm-chip">
+                      <Mail size={14} /> E-mail
+                    </a>
+                  )}
                 </div>
-                <div className="min-w-0">
-                  <div className="lead-info-label">Ville / Sites</div>
-                  <div className="lead-info-value">{selectedLead.city || '—'}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="lead-info-label">Service demandé</div>
-                  <div className="lead-info-value">{selectedLead.service || '—'}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="lead-info-label">Secteur d&apos;activité</div>
-                  <div className="lead-info-value">{selectedLead.secteur_activite || '—'}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="lead-info-label">Mode de contact préféré</div>
-                  <div className="lead-info-value">
-                    {selectedLead.mode_contact_prefere
-                      ? CONTACT_MODE_LABELS[selectedLead.mode_contact_prefere.toLowerCase()] ||
-                        selectedLead.mode_contact_prefere
-                      : '—'}
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <div className="lead-info-label">Email / Contact</div>
-                  <div className="lead-info-value break-all">
-                    {selectedLead.email || selectedLead.contact_name || '—'}
-                  </div>
-                </div>
-                {selectedLead.notes && (
-                  <div className="sm:col-span-2 min-w-0">
-                    <div className="lead-info-label mb-1">Précisions saisies par le prospect</div>
-                    <div className="lead-notes-box">{selectedLead.notes}</div>
-                  </div>
-                )}
-                <div className="sm:col-span-2 pt-2 border-t border-slate-200 min-w-0">
-                  <div className="lead-info-label mb-1.5">Provenance marketing</div>
-                  <MarketingAttributionCard
-                    compact
-                    attribution={selectedLead.marketing_attribution}
-                    fallback={{
-                      utm_source: selectedLead.utm_source,
-                      utm_medium: selectedLead.utm_medium,
-                      utm_campaign: selectedLead.utm_campaign,
-                      gclid: selectedLead.gclid,
-                      gbraid: selectedLead.gbraid,
-                      wbraid: selectedLead.wbraid,
-                      fbclid: selectedLead.fbclid,
-                      landing_url: selectedLead.landing_url,
-                      referrer: selectedLead.referrer,
-                    }}
-                  />
-                </div>
-              </div>
+              </header>
 
-              <section className="lead-modal-section">
-                <h3 className="lead-section-heading">Suivi commercial</h3>
-                <div className="space-y-3">
-                  {selectedLead.statut !== 'converti' && (
-                    <div>
-                      <label htmlFor="lead-edit-statut" className="block text-xs font-bold text-slate-700 mb-1">
-                        Statut
-                      </label>
-                      <select
-                        id="lead-edit-statut"
-                        value={editStatut}
-                        onChange={(e) => setEditStatut(e.target.value as ContactLeadStatus)}
-                        className="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white"
-                      >
-                        <option value="nouveau">Nouveau</option>
-                        <option value="contacte">Contacté</option>
-                        <option value="qualifie">Qualifié</option>
-                        <option value="archive">Archivé / Sans suite</option>
-                      </select>
+              <div className="lm-body">
+                {/* Informations */}
+                <section className="lm-card">
+                  <h3 className="lm-card-title">Informations du contact</h3>
+                  <dl className="lm-info-grid">
+                    {infoItems.map((item) => (
+                      <div key={item.label} className="lm-info-item">
+                        <span className="lm-info-icon">{item.icon}</span>
+                        <div className="lm-info-text">
+                          <dt className="lm-info-label">{item.label}</dt>
+                          <dd className={`lm-info-value ${item.value ? '' : 'is-empty'}`}>
+                            {item.value || 'Non renseigné'}
+                          </dd>
+                        </div>
+                      </div>
+                    ))}
+                  </dl>
+
+                  {lead.notes && (
+                    <div className="lm-quote">
+                      <div className="lm-quote-label">Message du prospect</div>
+                      <p className="lm-quote-text">{lead.notes}</p>
                     </div>
                   )}
 
-                  <div>
-                    <label htmlFor="lead-edit-notes" className="block text-xs font-bold text-slate-700 mb-1">
+                  <details className="lm-disclosure">
+                    <summary>
+                      <span>Provenance marketing</span>
+                      <ChevronDown size={16} className="lm-disclosure-icon" />
+                    </summary>
+                    <div className="lm-disclosure-body">
+                      <MarketingAttributionCard
+                        compact
+                        attribution={lead.marketing_attribution}
+                        fallback={{
+                          utm_source: lead.utm_source,
+                          utm_medium: lead.utm_medium,
+                          utm_campaign: lead.utm_campaign,
+                          gclid: lead.gclid,
+                          gbraid: lead.gbraid,
+                          wbraid: lead.wbraid,
+                          fbclid: lead.fbclid,
+                          landing_url: lead.landing_url,
+                          referrer: lead.referrer,
+                        }}
+                      />
+                    </div>
+                  </details>
+                </section>
+
+                {/* Suivi commercial */}
+                <section className="lm-card">
+                  <h3 className="lm-card-title">Suivi commercial</h3>
+
+                  {lead.statut !== 'converti' && (
+                    <div className="lm-field">
+                      <span className="lm-label" id="lead-status-label">
+                        Statut
+                      </span>
+                      <div className="lm-status-picker" role="radiogroup" aria-labelledby="lead-status-label">
+                        {EDITABLE_STATUSES.map((s) => (
+                          <button
+                            key={s.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={editStatut === s.value}
+                            className={`lm-status-option is-${s.value} ${editStatut === s.value ? 'is-active' : ''}`}
+                            onClick={() => setEditStatut(s.value)}
+                          >
+                            <span className="lm-status-dot" />
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="lm-field">
+                    <label htmlFor="lead-edit-notes" className="lm-label">
                       Notes de suivi
                     </label>
                     <textarea
                       id="lead-edit-notes"
-                      rows={3}
+                      rows={4}
                       value={editCommercialNotes}
                       onChange={(e) => setEditCommercialNotes(e.target.value)}
-                      placeholder="Compte-rendu d'appel, date de visite technique, remarques..."
-                      className="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white"
+                      placeholder="Compte-rendu d'appel, date de visite technique, remarques…"
+                      className="lm-textarea"
                     />
                   </div>
 
-                  <div className="flex justify-end">
+                  <div className="lm-card-footer">
+                    <span className={`lm-save-hint ${isDirty ? 'is-dirty' : ''}`}>
+                      {isDirty ? 'Modifications non enregistrées' : 'Aucune modification en attente'}
+                    </span>
                     <button
                       type="button"
                       onClick={handleSaveFollowUp}
-                      disabled={saving}
-                      className="lead-btn-secondary"
+                      disabled={saving || !isDirty}
+                      className="lm-btn lm-btn-dark"
                     >
-                      {saving ? (
-                        <Loader2 size={14} className="animate-spin" />
-                      ) : (
-                        <Save size={14} />
-                      )}
-                      Enregistrer le suivi
+                      {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                      Enregistrer
                     </button>
                   </div>
-                </div>
-              </section>
+                </section>
 
-              <div ref={convertSectionRef}>
-                {selectedLead.converted_demande ? (
-                  <div className="lead-converted-box">
-                    <div>
-                      <div className="text-sm font-bold text-emerald-900">
-                        Converti en Demande #{selectedLead.converted_demande}
+                {/* Transformation */}
+                <div ref={convertSectionRef}>
+                  {lead.converted_demande ? (
+                    <section className="lm-state lm-state-success">
+                      <span className="lm-state-icon">
+                        <CheckCircle2 size={20} />
+                      </span>
+                      <div className="lm-state-text">
+                        <div className="lm-state-title">Converti en demande #{lead.converted_demande}</div>
+                        <div className="lm-state-sub">
+                          Le {formatDateTime(lead.converted_at)}
+                          {lead.converted_by_name ? ` par ${lead.converted_by_name}` : ''}
+                        </div>
                       </div>
-                      <div className="text-xs text-emerald-700 mt-0.5">
-                        Le {formatDateTime(selectedLead.converted_at)}
-                        {selectedLead.converted_by_name
-                          ? ` par ${selectedLead.converted_by_name}`
-                          : ''}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedLead(null);
+                          navigate('/demandes');
+                        }}
+                        className="lm-btn lm-btn-success"
+                      >
+                        Voir la demande
+                        <ExternalLink size={14} />
+                      </button>
+                    </section>
+                  ) : nonCommercial ? (
+                    <section className="lm-state lm-state-info">
+                      <span className="lm-state-icon">
+                        <Info size={18} />
+                      </span>
+                      <div className="lm-state-text">
+                        <div className="lm-state-title">{getNonCommercialBadge(lead)}</div>
+                        <div className="lm-state-sub">
+                          Ce contact ne peut pas être transformé en demande commerciale. Suivez son traitement avec le
+                          statut et les notes ci-dessus.
+                        </div>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedLead(null);
-                        navigate('/demandes');
-                      }}
-                      className="lead-btn-primary"
-                    >
-                      Voir dans Demandes
-                      <ExternalLink size={14} />
-                    </button>
-                  </div>
-                ) : isNonCommercialLead(selectedLead) ? (
-                  <div className="lead-info-banner">
-                    <Info size={16} className="shrink-0 mt-0.5 text-slate-500" />
-                    <span>
-                      Ce contact correspond à une <strong>{getNonCommercialBadge(selectedLead).toLowerCase()}</strong> et
-                      ne peut pas être transformé en demande commerciale. Vous pouvez suivre son traitement via le
-                      statut et les notes ci-dessus.
-                    </span>
-                  </div>
-                ) : (
-                  canConvert && (
-                    <section
-                      className={`lead-convert-box ${focusConvertSection ? 'is-highlighted' : ''}`}
-                    >
-                      <div className="lead-convert-title">
-                        Transformer ce contact en demande
-                      </div>
-                      <p className="lead-convert-hint">
-                        Vérifiez le service souhaité puis confirmez : une fiche demande et le dossier client associé seront créés.
-                      </p>
-                      <div className="flex flex-col sm:flex-row gap-2.5">
-                        <select
-                          aria-label="Service de la demande"
-                          value={convertService}
-                          onChange={(e) => setConvertService(e.target.value)}
-                          className="flex-1 p-2.5 border border-slate-300 rounded-lg text-sm bg-white"
-                        >
-                          {!SERVICE_OPTIONS.includes(convertService) && (
-                            <option value={convertService}>{convertService}</option>
-                          )}
-                          {SERVICE_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
+                    </section>
+                  ) : (
+                    canConvert && (
+                      <section className={`lm-convert ${focusConvertSection ? 'is-highlighted' : ''}`}>
+                        <div className="lm-convert-head">
+                          <span className="lm-convert-icon">
+                            <ArrowRightCircle size={20} />
+                          </span>
+                          <div>
+                            <h3 className="lm-convert-title">Transformer en demande</h3>
+                            <p className="lm-convert-hint">
+                              Une fiche demande et le dossier client associé seront créés automatiquement.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="lm-field">
+                          <label htmlFor="lead-convert-service" className="lm-label">
+                            Service de la demande
+                          </label>
+                          <div className="lm-select-wrap">
+                            <select
+                              id="lead-convert-service"
+                              value={convertService}
+                              onChange={(e) => setConvertService(e.target.value)}
+                              className="lm-select"
+                            >
+                              {!SERVICE_OPTIONS.includes(convertService) && (
+                                <option value={convertService}>{convertService}</option>
+                              )}
+                              {SERVICE_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown size={16} className="lm-select-icon" aria-hidden="true" />
+                          </div>
+                        </div>
+
                         <button
                           type="button"
-                          onClick={() => handleConvert(selectedLead, convertService)}
-                          disabled={convertingId === selectedLead.id}
-                          className="lead-btn-primary"
+                          onClick={() => handleConvert(lead, convertService)}
+                          disabled={convertingId === lead.id}
+                          className="lm-btn lm-btn-primary lm-btn-block"
                         >
-                          {convertingId === selectedLead.id ? (
-                            <Loader2 size={15} className="animate-spin" />
+                          {convertingId === lead.id ? (
+                            <Loader2 size={16} className="animate-spin" />
                           ) : (
-                            <ArrowRightCircle size={15} />
+                            <ArrowRightCircle size={16} />
                           )}
                           Confirmer la transformation
                         </button>
-                      </div>
-                    </section>
-                  )
-                )}
+                      </section>
+                    )
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
