@@ -951,7 +951,7 @@
 }
 
 .lm-textarea,
-.lm-select {
+.lm-select-display {
   width: 100%;
   border: 1.5px solid #e2e8f0;
   border-radius: 12px;
@@ -973,12 +973,12 @@
 }
 
 .lm-textarea:hover,
-.lm-select:hover {
+.lm-select-wrap:hover .lm-select-display {
   border-color: #cbd5e1;
 }
 
 .lm-textarea:focus,
-.lm-select:focus {
+.lm-select-wrap:focus-within .lm-select-display {
   outline: none;
   border-color: #175e5c;
   box-shadow: 0 0 0 4px rgba(23, 94, 92, 0.12);
@@ -988,22 +988,38 @@
   position: relative;
 }
 
-.lm-select {
+/* Liste déroulante : affichage stylé + <select> natif transparent par-dessus
+   (garde le sélecteur natif du système, sans double flèche selon le navigateur) */
+.lm-select-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   height: 46px;
-  padding: 0 42px 0 14px;
-  appearance: none;
-  -webkit-appearance: none;
+  padding: 0 14px;
   font-weight: 600;
-  cursor: pointer;
+}
+
+.lm-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lm-select-icon {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
+  flex-shrink: 0;
   color: #64748b;
-  pointer-events: none;
+}
+
+.lm-select-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
 }
 
 .lm-card-footer {
@@ -1059,6 +1075,12 @@
 
 .lm-btn-dark:hover:not(:disabled) {
   background: #1e293b;
+}
+
+.lm-btn-dark:disabled {
+  opacity: 1;
+  background: #eef1f5;
+  color: #94a3b8;
 }
 
 .lm-btn-primary {

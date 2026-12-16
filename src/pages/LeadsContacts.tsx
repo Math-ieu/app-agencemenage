@@ -193,6 +193,21 @@ export default function LeadsContacts() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedLead]);
 
+  // Bloque le défilement de la page derrière la fenêtre ouverte
+  useEffect(() => {
+    if (!selectedLead) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtml = html.style.overflow;
+    const prevBody = body.style.overflow;
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    return () => {
+      html.style.overflow = prevHtml;
+      body.style.overflow = prevBody;
+    };
+  }, [selectedLead]);
+
   // Défilement automatique vers le bloc transformation si ouvert via « Transformer »
   useEffect(() => {
     if (selectedLead && focusConvertSection && convertSectionRef.current) {
@@ -955,11 +970,15 @@ export default function LeadsContacts() {
                             Service de la demande
                           </label>
                           <div className="lm-select-wrap">
+                            <div className="lm-select-display" aria-hidden="true">
+                              <span className="lm-select-value">{convertService}</span>
+                              <ChevronDown size={16} className="lm-select-icon" />
+                            </div>
                             <select
                               id="lead-convert-service"
                               value={convertService}
                               onChange={(e) => setConvertService(e.target.value)}
-                              className="lm-select"
+                              className="lm-select-native"
                             >
                               {!SERVICE_OPTIONS.includes(convertService) && (
                                 <option value={convertService}>{convertService}</option>
@@ -970,7 +989,6 @@ export default function LeadsContacts() {
                                 </option>
                               ))}
                             </select>
-                            <ChevronDown size={16} className="lm-select-icon" aria-hidden="true" />
                           </div>
                         </div>
 
