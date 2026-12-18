@@ -22,6 +22,7 @@ import QuoteSection from '../components/demandes/quotes/QuoteSection';
 import { DynamicServiceForm } from '../components/demandes/forms/DynamicServiceForm';
 import { MarketingAttributionCard } from '../components/demandes/MarketingAttributionCard';
 import { getStatutPaiementFromMode } from '../utils/paymentRules';
+import { matchesNormalizedPhone } from '../utils/phoneSearch';
 
 const isDevisRequired = (d: Demande | null) => {
   if (!d) return false;
@@ -248,6 +249,7 @@ export default function DemandesEnAttente() {
   const location = useLocation();
   const navigate = useNavigate();
   const [demandes, setDemandes] = useState<Demande[]>([]);
+  const [totalUnfilteredCount, setTotalUnfilteredCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [segment, setSegment] = useState('');
@@ -424,21 +426,23 @@ export default function DemandesEnAttente() {
     }
   }, [estimatedResources, editingDemande]);
 
-  // Sync calculated price to montant automatically whenever calculatedPrice updates
+  // Sync calculated price to montant automatically ONLY in creation mode (CRM-A01/A09 : ne jamais écraser le prix existant en édition)
   useEffect(() => {
+    if (editingDemande) return;
     if (calculatedPrice && calculatedPrice !== 'Sur devis') {
       setFormData(prev => ({ ...prev, montant: calculatedPrice }));
     } else if (calculatedPrice === 'Sur devis') {
       setFormData(prev => ({ ...prev, montant: '' }));
     }
-  }, [calculatedPrice]);
+  }, [calculatedPrice, editingDemande]);
 
-  // Enforce minDuree for duration
+  // Enforce minDuree for duration (uniquement en création afin de préserver les durées V6 existantes en édition)
   useEffect(() => {
+    if (editingDemande) return;
     if (formData.duree < minDuree) {
       setFormData(prev => ({ ...prev, duree: minDuree }));
     }
-  }, [minDuree, formData.duree]);
+  }, [minDuree, formData.duree, editingDemande]);
 
   // Fetch Commerciaux / Responsables / Admins for Assignation
   useEffect(() => {
@@ -601,11 +605,15 @@ export default function DemandesEnAttente() {
       const response = await getDemandes({ statut: 'en_attente', no_page: 'true' });
       const data = response.data;
       const results = Array.isArray(data?.results) ? data.results : (Array.isArray(data) ? data : []);
+      setTotalUnfilteredCount(results.length);
 
       const filtered = results.filter((d: any) => {
         const clientName = d.client_name || d.formulaire_data?.nom || '';
-        const clientPhone = d.client_phone || d.formulaire_data?.whatsapp_phone || '';
-        const matchesSearch = !search || clientName.toLowerCase().includes(search.toLowerCase()) || clientPhone.includes(search);
+        const clientPhone = d.client_phone || d.formulaire_data?.phone || d.formulaire_data?.whatsapp_phone || '';
+        const matchesSearch =
+          !search ||
+          clientName.toLowerCase().includes(search.toLowerCase()) ||
+          matchesNormalizedPhone(clientPhone, search);
         const matchesSegment = !segment || d.segment === segment;
         const matchesService = !prestation || normalizeServiceLabel(d.service) === normalizeServiceLabel(prestation);
         let matchesDate = true;
@@ -624,7 +632,7 @@ export default function DemandesEnAttente() {
       });
 
       setDemandes(filtered);
-      setPendingCount(filtered.length);
+      setPendingCount(results.length);
 
       if (editingDemandeRef.current) {
         const currentEditing = editingDemandeRef.current;
@@ -960,8 +968,17 @@ export default function DemandesEnAttente() {
     setIsRenewal(false);
     // Helper: find first non-empty day source (mirrors SubscriptionManagementView logic)
     // Empty arrays are truthy in JS, so || chaining fails — must check each source individually
+    // CRM-A01/A09 : prise en compte de toutes les sources de jours (y compris `weekdays` V6 0=dim..6=sam)
     const resolvedDays = (() => {
       const dayNames = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+      const jsWeekdayMap = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+      const rawWeekdays = d.formulaire_data?.weekdays;
+      if (Array.isArray(rawWeekdays) && rawWeekdays.length > 0) {
+        const mapped = rawWeekdays
+          .map((w: any) => (typeof w === 'number' ? jsWeekdayMap[w] : String(w).toLowerCase().trim()))
+          .filter((w: string) => dayNames.includes(w));
+        if (mapped.length > 0) return Array.from(new Set(mapped));
+      }
       const sources = [d.formulaire_data?.jours_intervention_detail, d.formulaire_data?.jours_intervention, d.formulaire_data?.jours_passage, d.planning?.jours_intervention];
       for (const src of sources) { const p = extractJoursPassage(src); if (p.length > 0) return p; }
       // Check planning.semaines (same as SubscriptionManagementView lines 129-141)
@@ -1013,8 +1030,8 @@ export default function DemandesEnAttente() {
       email: d.client_email || d.formulaire_data?.email || d.client_detail?.email || '',
       entity_name: d.client_entity || d.formulaire_data?.entityName || d.formulaire_data?.entity_name || '',
       contact_person: d.client_contact || d.formulaire_data?.contactPerson || d.formulaire_data?.contact_person || '',
-      ville: d.client_city || d.formulaire_data?.ville || 'Casablanca',
-      quartier: normalizeQuartier(d.client_neighborhood || d.formulaire_data?.quartier || ''),
+      ville: d.formulaire_data?.ville || d.formulaire_data?.city || d.client_city || 'Casablanca',
+      quartier: normalizeQuartier(d.formulaire_data?.quartier || d.formulaire_data?.neighborhood || d.formulaire_data?.zone_label || d.client_neighborhood || ''),
       adresse: d.client_address || d.formulaire_data?.adresse || '',
       date: dStartDate,
       date_reservation: d.formulaire_data?.date_reservation || dStartDate,
@@ -1031,12 +1048,12 @@ export default function DemandesEnAttente() {
       intervention_nature: d.formulaire_data?.interventionNature || d.formulaire_data?.intervention_nature || 'sinistre',
       accommodation_state: (d.formulaire_data?.accommodationState || d.formulaire_data?.accommodation_state || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
       cleanliness_type: (d.formulaire_data?.cleanlinessType || d.formulaire_data?.cleanliness_type || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
-      nb_intervenants: d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.nb_personnel || d.nb_intervenants || 1,
+      nb_intervenants: d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.people || d.formulaire_data?.nb_personnel || d.nb_intervenants || 1,
       surface: d.formulaire_data?.surface || 50,
       details_pieces: d.formulaire_data?.details_pieces || '',
-      duree: d.formulaire_data?.duree || d.formulaire_data?.nb_heures || d.nb_heures || 4,
-      produits: d.formulaire_data?.produits || d.formulaire_data?.produitsEtOutils || false,
-      torchons: d.formulaire_data?.torchons || d.formulaire_data?.torchonsEtSerpierres || false,
+      duree: d.formulaire_data?.duree_heures || d.formulaire_data?.duree || d.formulaire_data?.hours || d.formulaire_data?.nb_heures || d.nb_heures || 4,
+      produits: Boolean(d.formulaire_data?.produits || d.formulaire_data?.products || d.formulaire_data?.produitsEtOutils || d.formulaire_data?.additionalServices?.produitsEtOutils),
+      torchons: Boolean(d.formulaire_data?.torchons || d.formulaire_data?.cloths || d.formulaire_data?.torchonsEtSerpierres || d.formulaire_data?.additionalServices?.torchonsEtSerpierres),
       montant: d.prix?.toString() || d.formulaire_data?.montant || '',
       mode_paiement: normalizePayment(d.mode_paiement || d.formulaire_data?.mode_paiement || ''),
       montant_virement: d.formulaire_data?.montant_virement ?? d.avance_paiement ?? '',
@@ -1143,8 +1160,8 @@ export default function DemandesEnAttente() {
       email: d.client_email || d.formulaire_data?.email || d.client_detail?.email || '',
       entity_name: d.client_entity || d.formulaire_data?.entityName || d.formulaire_data?.entity_name || '',
       contact_person: d.client_contact || d.formulaire_data?.contactPerson || d.formulaire_data?.contact_person || '',
-      ville: d.client_city || d.formulaire_data?.ville || 'Casablanca',
-      quartier: normalizeQuartier(d.client_neighborhood || d.formulaire_data?.quartier || ''),
+      ville: d.formulaire_data?.ville || d.formulaire_data?.city || d.client_city || 'Casablanca',
+      quartier: normalizeQuartier(d.formulaire_data?.quartier || d.formulaire_data?.neighborhood || d.formulaire_data?.zone_label || d.client_neighborhood || ''),
       adresse: d.client_address || d.formulaire_data?.adresse || '',
       date: dStartDate,
       date_reservation: d.formulaire_data?.date_reservation || dStartDate,
@@ -1161,12 +1178,12 @@ export default function DemandesEnAttente() {
       intervention_nature: d.formulaire_data?.interventionNature || d.formulaire_data?.intervention_nature || 'sinistre',
       accommodation_state: (d.formulaire_data?.accommodationState || d.formulaire_data?.accommodation_state || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
       cleanliness_type: (d.formulaire_data?.cleanlinessType || d.formulaire_data?.cleanliness_type || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
-      nb_intervenants: d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.nb_personnel || d.nb_intervenants || 1,
+      nb_intervenants: d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.people || d.formulaire_data?.nb_personnel || d.nb_intervenants || 1,
       surface: d.formulaire_data?.surface || 50,
       details_pieces: d.formulaire_data?.details_pieces || '',
-      duree: d.formulaire_data?.duree || d.formulaire_data?.nb_heures || d.nb_heures || 4,
-      produits: d.formulaire_data?.produits || d.formulaire_data?.produitsEtOutils || false,
-      torchons: d.formulaire_data?.torchons || d.formulaire_data?.torchonsEtSerpierres || false,
+      duree: d.formulaire_data?.duree_heures || d.formulaire_data?.duree || d.formulaire_data?.hours || d.formulaire_data?.nb_heures || d.nb_heures || 4,
+      produits: Boolean(d.formulaire_data?.produits || d.formulaire_data?.products || d.formulaire_data?.produitsEtOutils || d.formulaire_data?.additionalServices?.produitsEtOutils),
+      torchons: Boolean(d.formulaire_data?.torchons || d.formulaire_data?.cloths || d.formulaire_data?.torchonsEtSerpierres || d.formulaire_data?.additionalServices?.torchonsEtSerpierres),
       montant: d.prix?.toString() || d.formulaire_data?.montant || '',
       mode_paiement: normalizePayment(d.mode_paiement || d.formulaire_data?.mode_paiement || ''),
       montant_virement: d.formulaire_data?.montant_virement ?? d.avance_paiement ?? '',
@@ -1520,6 +1537,8 @@ export default function DemandesEnAttente() {
             : extractJoursPassage(formData.jours_passage),
         },
         formulaire_data: {
+          // CRM-A01/A09 : préserver l'intégralité des métadonnées V6 existantes (GM intégré, transport, zone, breakdown, HT B2B, calendrier)
+          ...(editingDemande?.formulaire_data || {}),
           facturation: {
             ...(editingDemande?.formulaire_data?.facturation || {}),
             statut_paiement_ui: formData.statut_paiement_ui,
@@ -1556,14 +1575,19 @@ export default function DemandesEnAttente() {
           surface: formData.surface,
           surfaceArea: formData.surface,
           duree: formData.duree,
+          duree_heures: formData.duree,
+          hours: formData.duree,
           duration: formData.duree,
           nb_intervenants: cleanerCount,
+          people: cleanerCount,
           numberOfPeople: cleanerCount,
           nb_intervenantes: cleanerCount,
           nb_personnel: cleanerCount,
           details_pieces: formData.details_pieces,
           produits: formData.produits,
+          products: formData.produits,
           torchons: formData.torchons,
+          cloths: formData.torchons,
           additionalServices,
           heard_about_us: formData.heard_about_us,
           comment_connu: formData.heard_about_us,
@@ -1778,7 +1802,11 @@ export default function DemandesEnAttente() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Les demandes en attente</h1>
-          <p className="page-subtitle">{demandes.length} demande(s) en attente de traitement</p>
+          <p className="page-subtitle">
+            {totalUnfilteredCount !== demandes.length
+              ? `${demandes.length} correspondance(s) affichée(s) sur ${totalUnfilteredCount} demande(s) en attente`
+              : `${totalUnfilteredCount} demande(s) en attente de traitement`}
+          </p>
         </div>
         <div className="page-actions">
           <button
@@ -1997,8 +2025,42 @@ export default function DemandesEnAttente() {
                           }
                           return null;
                         })()}
-                        <div className="detail-item"><span className="detail-label">Durée / Qte :</span> <span className="detail-value">{d.formulaire_data?.duree ? `${d.formulaire_data.duree}h` : (d.formulaire_data?.duration ? `${d.formulaire_data.duration}h` : (d.formulaire_data?.nb_jours ? `${d.formulaire_data.nb_jours} j` : '—'))}</span></div>
-                        <div className="detail-item"><span className="detail-label">Intervenants :</span> <span className="detail-value">{d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.nb_personnel || d.nb_intervenants || '—'}</span></div>
+                        <div className="detail-item"><span className="detail-label">Durée / Qte :</span> <span className="detail-value">{d.formulaire_data?.duree_heures || d.formulaire_data?.duree || d.formulaire_data?.hours || d.formulaire_data?.duration ? `${d.formulaire_data?.duree_heures || d.formulaire_data?.duree || d.formulaire_data?.hours || d.formulaire_data?.duration}h` : (d.formulaire_data?.nb_jours ? `${d.formulaire_data.nb_jours} j` : '—')}</span></div>
+                        <div className="detail-item"><span className="detail-label">Intervenants :</span> <span className="detail-value">{d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.people || d.formulaire_data?.nb_personnel || d.nb_intervenants || '—'}</span></div>
+                        {d.formulaire_data?.grand_enabled && (
+                          <div className="detail-item" style={{ gridColumn: 'span 2' }}>
+                            <span className="detail-label">Grand Ménage intégré :</span>
+                            <span className="detail-value font-semibold text-teal-700">
+                              Oui — {d.formulaire_data?.grand_people || 2} interv. × {d.formulaire_data?.grand_hours || 5}h ({d.formulaire_data?.grand_months === 'first_only' ? '1er mois uniquement' : 'récurrent'})
+                            </span>
+                          </div>
+                        )}
+                        {(() => {
+                          const fd: any = d.formulaire_data || {};
+                          const qv6 = fd.quote_v6 || {};
+                          const transportVal = fd.transport_total ?? qv6.transport_total;
+                          const excludesTravel = Boolean(fd.price_excludes_travel || qv6.price_excludes_travel);
+                          const isHt = d.segment === 'entreprise' || fd.tax_mode === 'HT' || qv6.tax_mode === 'HT' || Boolean(fd.tva_active);
+                          if (excludesTravel) {
+                            return (
+                              <div className="detail-item" style={{ gridColumn: 'span 2' }}>
+                                <span className="detail-label">Déplacement :</span>
+                                <span className="detail-value text-amber-700 font-medium">À confirmer hors total (zone sur étude / hors liste)</span>
+                              </div>
+                            );
+                          }
+                          if (typeof transportVal === 'number') {
+                            return (
+                              <div className="detail-item" style={{ gridColumn: 'span 2' }}>
+                                <span className="detail-label">Déplacement :</span>
+                                <span className="detail-value">
+                                  {transportVal === 0 ? 'Inclus (0 DH)' : `+${transportVal} DH${isHt ? ' HT' : ''}`}
+                                </span>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
                         {(d.service || '').toLowerCase().includes('auxiliaire') || (d.service || '').toLowerCase().includes('garde') ? (
                           <>
                             <div className="detail-item"><span className="detail-label">Âge / Sexe :</span> <span className="detail-value">{d.formulaire_data?.age_personne || d.formulaire_data?.patientAge ? `${d.formulaire_data?.age_personne || d.formulaire_data?.patientAge} ans` : '—'} / {d.formulaire_data?.sexe_personne || d.formulaire_data?.patientGender || '—'}</span></div>
@@ -2021,9 +2083,9 @@ export default function DemandesEnAttente() {
                         )}
                         <div className="detail-item" style={{ gridColumn: 'span 2' }}><span className="detail-label">Services opt. :</span> <span className="detail-value">
                           {[
-                            (d.formulaire_data?.produits || d.formulaire_data?.additionalServices?.produitsEtOutils) && 'Produits (+90 MAD)',
-                            (d.formulaire_data?.torchons || d.formulaire_data?.additionalServices?.torchonsEtSerpierres) && 'Torchons (+40 MAD)',
-                            d.formulaire_data?.additionalServices?.nettoyageTerrasse && 'Terrasse (+500 MAD)',
+                            (d.formulaire_data?.produits || d.formulaire_data?.products || d.formulaire_data?.additionalServices?.produitsEtOutils) && 'Produits',
+                            (d.formulaire_data?.torchons || d.formulaire_data?.cloths || d.formulaire_data?.additionalServices?.torchonsEtSerpierres) && 'Torchons',
+                            d.formulaire_data?.additionalServices?.nettoyageTerrasse && 'Terrasse',
                             d.formulaire_data?.additionalServices?.baiesVitrees && 'Baies Vitrées',
                           ].filter(Boolean).join(', ') || 'Aucun'}
                         </span></div>
@@ -2184,7 +2246,16 @@ export default function DemandesEnAttente() {
                       <div className="detail-item">
                         <span className="detail-label">Montant :</span>
                         <span className="detail-value text-main-teal fw-bold" style={{ fontSize: '0.9rem' }}>
-                          {d.is_devis ? (d.prix ? `${d.prix} MAD` : 'Sur devis') : (d.prix ? `${d.prix} MAD` : '—')}
+                          {(() => {
+                            const isB2bHt =
+                              d.segment === 'entreprise' ||
+                              d.formulaire_data?.tax_mode === 'HT' ||
+                              d.formulaire_data?.quote_v6?.tax_mode === 'HT' ||
+                              Boolean(d.formulaire_data?.tva_active);
+                            const unit = isB2bHt ? 'DH HT' : 'DH';
+                            if (d.is_devis) return d.prix ? `${d.prix} ${unit}` : 'Sur devis';
+                            return d.prix ? `${d.prix} ${unit}` : '—';
+                          })()}
                         </span>
                       </div>
                       <div className="detail-item">
@@ -2444,9 +2515,34 @@ export default function DemandesEnAttente() {
 
       {demandes.length === 0 && !loading && (
         <div className="empty-state">
-          <CheckCircle size={48} className="text-green" />
-          <h3>Toutes les demandes ont été traitées</h3>
-          <p>Aucune demande en attente pour le moment.</p>
+          {totalUnfilteredCount > 0 ? (
+            <>
+              <Search size={48} className="text-slate-400" />
+              <h3>Aucune demande ne correspond aux filtres</h3>
+              <p>
+                0 correspondance affichée sur <strong>{totalUnfilteredCount}</strong> demande(s) en attente.
+              </p>
+              <button
+                type="button"
+                className="btn btn-secondary mt-3"
+                onClick={() => {
+                  setSearch('');
+                  setSegment('');
+                  setPrestation('');
+                  setDateDebut('');
+                  setDateFin('');
+                }}
+              >
+                Réinitialiser les filtres
+              </button>
+            </>
+          ) : (
+            <>
+              <CheckCircle size={48} className="text-green" />
+              <h3>Toutes les demandes ont été traitées</h3>
+              <p>Aucune demande en attente pour le moment.</p>
+            </>
+          )}
         </div>
       )}
 

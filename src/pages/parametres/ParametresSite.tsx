@@ -42,48 +42,42 @@ const MARRAKECH_SERVICE_OPTIONS: Array<{
   {
     key: "menage_standard",
     label: "Ménage standard",
-    description: "Ponctuel et abonnement",
+    description: "Ponctuel et abonnement (+50 DH/intervenante sur zones tarifées)",
   },
   {
     key: "grand_menage",
     label: "Grand ménage",
-    description: "Nettoyage en profondeur",
+    description: "Nettoyage en profondeur (zones hors grille ex. Agafay à confirmer hors total)",
   },
   {
     key: "menage_airbnb",
-    label: "Ménage Airbnb",
-    description: "Nettoyage uniquement (hors service linge)",
-  },
-  {
-    key: "fin_chantier",
-    label: "Fin de chantier",
-    description: "Remise en état particuliers",
-  },
-  {
-    key: "garde_malade",
-    label: "Garde-malade / Auxiliaire",
-    description: "Uniquement si profils validés à Marrakech",
-  },
-  {
-    key: "post_sinistre",
-    label: "Post-sinistre",
-    description: "Après validation matériel et sécurité",
+    label: "Ménage Airbnb (grille A13)",
+    description: "50 DH/intervenante/passage inclus (villa/riad +100 DH inclus) — sans linge ni réassort",
   },
   {
     key: "entreprises",
     label: "Entreprises (B2B)",
-    description: "Devis et visite technique sur étude",
+    description: "Ménage bureaux HT local ; Gestion RH, 360° et fin de chantier B2B sur étude",
+  },
+  {
+    key: "fin_chantier",
+    label: "Fin de chantier (sur étude)",
+    description: "Demandes particuliers sur devis et validation disponibilité",
+  },
+  {
+    key: "post_sinistre",
+    label: "Post-sinistre (sur étude)",
+    description: "Après validation matériel, équipes et sécurité",
   },
 ];
 
 const DEFAULT_MARRAKECH_SERVICES: MarrakechServicesConfig = {
-  menage_standard: false,
-  grand_menage: false,
-  menage_airbnb: false,
+  menage_standard: true,
+  grand_menage: true,
+  menage_airbnb: true,
   fin_chantier: false,
-  garde_malade: false,
   post_sinistre: false,
-  entreprises: false,
+  entreprises: true,
   airbnb_linge: false,
 };
 
@@ -705,8 +699,11 @@ export default function ParametresSite() {
               <div className="ps-subbox">
                 <div className="ps-subbox-header">
                   <Compass size={15} className="ps-subbox-header-icon" />
-                  <span>Services activés pour Marrakech</span>
+                  <span>Services ouverts à Marrakech (pilotage affichage site public &amp; tarifs A13)</span>
                 </div>
+                <p className="ps-hint" style={{ marginTop: "-4px", marginBottom: "10px" }}>
+                  Les cases cochées reflètent les prestations réellement ouvertes à Marrakech sur le site web (hors prestations sur étude). La grille Airbnb Marrakech inclut +50 DH/intervenante/passage (sans linge ni réassort).
+                </p>
 
                 <div className="ps-check-grid">
                   {MARRAKECH_SERVICE_OPTIONS.map((srv) => {

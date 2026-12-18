@@ -6,7 +6,7 @@ import {
   Plus
 } from 'lucide-react';
 import jsPDF from 'jspdf';
-import { getDemandes, updateDemande, getFetesReligieuses, toggleAbonnementSuspend, confirmAbonnementPaiement, generateDocument, fetchSecureDocBlob } from '../api/client';
+import { getDemandes, updateDemande, getFetesReligieuses, getAbonnementsFacturation, toggleAbonnementSuspend, confirmAbonnementPaiement, generateDocument, fetchSecureDocBlob } from '../api/client';
 import { SubscriptionCalendarGrid } from '../components/client/SubscriptionCalendarGrid';
 import { CreateOngoingSubscriptionModal } from '../components/client/CreateOngoingSubscriptionModal';
 import StickyHorizontalScrollbar from '../components/common/StickyHorizontalScrollbar';
@@ -315,6 +315,7 @@ export default function GestionAbonnements() {
   // Data state
   const [demandes, setDemandes] = useState<Demande[]>([]);
   const [fetes, setFetes] = useState<any[]>([]);
+  const [apiFactures, setApiFactures] = useState<any[]>([]);
 
   // Filters state
   const [searchClient, setSearchClient] = useState('');
@@ -349,15 +350,19 @@ export default function GestionAbonnements() {
 
   const fetchData = async () => {
     try {
-      const [demandesRes, fetesRes] = await Promise.all([
+      const [demandesRes, fetesRes, facturesRes] = await Promise.all([
         getDemandes({ no_page: 'true' }),
-        getFetesReligieuses({ annee: new Date().getFullYear() }).catch(() => ({ data: [] }))
+        getFetesReligieuses({ annee: new Date().getFullYear() }).catch(() => ({ data: [] })),
+        getAbonnementsFacturation().catch(() => ({ data: [] })),
       ]);
       const data: Demande[] = demandesRes.data?.results || demandesRes.data || [];
       setDemandes(data);
 
       const fetesData = Array.isArray(fetesRes.data) ? fetesRes.data : (fetesRes.data?.results || []);
       setFetes(fetesData);
+
+      const facturesData = Array.isArray(facturesRes.data) ? facturesRes.data : (facturesRes.data?.results || []);
+      setApiFactures(facturesData);
     } catch (err) {
       console.error('Failed to load demandes for subscriptions:', err);
     }
@@ -391,11 +396,14 @@ export default function GestionAbonnements() {
 
   // Map Demande items to SubscriptionRow objects (REAL DB DATA FOR CURRENT MONTH)
   const subscriptionRows: SubscriptionRow[] = useMemo(() => {
-    // Filter ONLY parent subscription contracts (exclude child interventions with parent_demande and exclude cancelled/resilié subscriptions)
+    // CRM-A02 / A03 : exclure strictement les demandes non validées (en_attente) et les occurrences filles
     const subDemandes = demandes.filter(d => {
       if (!isAbonnementDemande(d, demandes)) return false;
 
       const dbStatut = (d.statut || '').toLowerCase().trim();
+      if (dbStatut === 'en_attente') {
+        return false;
+      }
       const stMoisEnCours = ((d.formulaire_data as any)?.statut_mois_en_cours || '').toLowerCase().trim();
       const isResilie = dbStatut === 'resilie' || stMoisEnCours === 'résilié' || stMoisEnCours === 'resilie';
 
@@ -1359,28 +1367,33 @@ export default function GestionAbonnements() {
     });
   };
 
-  // Derived Factures list for Facturation Abonnement tab (REAL BDD DATA)
+  // CRM-A02 / A03 : Liste réelle des factures persistées en base (aucune facture synthétique AM/F118..F122 inventée)
   const facturesList = useMemo(() => {
-    return subscriptionRows.map((sub, idx) => {
-      const isPaid = confirmedPaymentIds.includes(sub.demandeId) || sub.statutFacturation === 'Payé';
-      const num = `AM/F${String(118 + idx).padStart(3, '0')}/2026`;
-      const fileName = `AM-F${String(118 + idx).padStart(3, '0')}-2026.pdf`;
+    return apiFactures.map((f: any) => {
+      const demandeId = Number(f.demande_id || f.id);
+      const isPaid = confirmedPaymentIds.includes(demandeId) || f.statut === 'Payé';
+      const num = String(f.num || '—');
+      const fileName = `${num.replace(/\//g, '-')}.pdf`;
+      const tarifVal =
+        typeof f.montant_val === 'number'
+          ? f.montant_val
+          : Number(String(f.montant || '0').replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
       return {
-        id: sub.demandeId,
-        demandeId: sub.demandeId,
-        clientId: sub.clientId,
+        id: demandeId,
+        demandeId,
+        clientId: f.client_id,
         num,
         fileName,
-        client: sub.clientName,
-        ville: sub.clientVille,
-        periode: 'Août',
-        tarifVal: sub.tarifMensuel,
-        montant: `${sub.tarifMensuel.toLocaleString('fr-FR')} DH`,
-        statut: isPaid ? 'Payé' : 'Non payé',
-        nextStatut: isPaid ? 'Actif' : sub.statutMoisProchain
+        client: f.client || 'Client Inconnu',
+        ville: f.ville || '—',
+        periode: f.periode || '—',
+        tarifVal,
+        montant: f.montant || `${tarifVal.toLocaleString('fr-FR')} DH`,
+        statut: isPaid ? 'Payé' : (f.statut || 'Non payé'),
+        nextStatut: isPaid ? 'Actif' : (f.next_statut || 'Non défini'),
       };
     });
-  }, [subscriptionRows, confirmedPaymentIds]);
+  }, [apiFactures, confirmedPaymentIds]);
 
   const facturesKpi = useMemo(() => {
     const totalCount = facturesList.length;

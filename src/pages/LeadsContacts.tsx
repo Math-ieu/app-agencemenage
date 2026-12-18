@@ -32,6 +32,7 @@ import type { ContactLead, ContactLeadStatus } from '../types/lead';
 import { MarketingAttributionCard } from '../components/demandes/MarketingAttributionCard';
 import { useToastStore } from '../store/toast';
 import { useAuthStore } from '../store/auth';
+import { matchesNormalizedPhone } from '../utils/phoneSearch';
 import { hasPermission } from '../utils/permissions';
 import './LeadsContacts.css';
 
@@ -87,16 +88,43 @@ function getInitials(name: string): string {
   return (first + second).toUpperCase();
 }
 
-function isNonCommercialLead(lead: ContactLead): boolean {
+function isRecruitmentLead(lead: ContactLead): boolean {
   const seg = (lead.segment || '').toLowerCase();
   const ch = (lead.channel || '').toLowerCase();
-  return seg === 'candidat' || seg === 'sav' || ch === 'recruitment_form' || ch === 'sav_form';
+  const src = (lead.source_page || '').toLowerCase();
+  const srv = (lead.service || '').toLowerCase();
+  return (
+    seg === 'candidat' ||
+    ch === 'recruitment_form' ||
+    src.startsWith('/espace-employe') ||
+    src.includes('profil=job') ||
+    srv.includes('candidature') ||
+    srv.includes('recrutement')
+  );
+}
+
+function isSavLead(lead: ContactLead): boolean {
+  const seg = (lead.segment || '').toLowerCase();
+  const ch = (lead.channel || '').toLowerCase();
+  const src = (lead.source_page || '').toLowerCase();
+  const srv = (lead.service || '').toLowerCase();
+  const notes = (lead.notes || '').toLowerCase();
+  return (
+    seg === 'sav' ||
+    ch === 'sav_form' ||
+    src.includes('profil=existing') ||
+    srv === 'sav' ||
+    srv === 'service client' ||
+    notes.startsWith('[sav]')
+  );
+}
+
+function isNonCommercialLead(lead: ContactLead): boolean {
+  return isRecruitmentLead(lead) || isSavLead(lead);
 }
 
 function getNonCommercialBadge(lead: ContactLead): string {
-  const seg = (lead.segment || '').toLowerCase();
-  const ch = (lead.channel || '').toLowerCase();
-  if (seg === 'candidat' || ch === 'recruitment_form') return 'Candidature';
+  if (isRecruitmentLead(lead)) return 'Candidature';
   return 'Service client';
 }
 
@@ -139,8 +167,11 @@ export default function LeadsContacts() {
 
   const [leads, setLeads] = useState<ContactLead[]>([]);
   const [loading, setLoading] = useState(true);
+  // CRM-A06 / T02 : routage séparé Commercial (par défaut) vs Candidatures vs SAV
+  const [routingView, setRoutingView] = useState<'commercial' | 'candidatures' | 'sav'>('commercial');
   const [statusFilter, setStatusFilter] = useState<'all' | ContactLeadStatus>('all');
   const [sectorFilter, setSectorFilter] = useState<string>('all');
+  const [channelFilter, setChannelFilter] = useState<string>('all');
   const [contactModeFilter, setContactModeFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
 
@@ -218,15 +249,29 @@ export default function LeadsContacts() {
     }
   }, [selectedLead, focusConvertSection]);
 
+  const routingCounts = useMemo(() => {
+    const commercial = leads.filter((l) => !isNonCommercialLead(l));
+    const candidatures = leads.filter((l) => isRecruitmentLead(l));
+    const sav = leads.filter((l) => !isRecruitmentLead(l) && isSavLead(l));
+    return {
+      commercial: commercial.length,
+      candidatures: candidatures.length,
+      sav: sav.length,
+      commercialItems: commercial,
+    };
+  }, [leads]);
+
   const kpis = useMemo(() => {
-    const total = leads.length;
-    const nouveaux = leads.filter((l) => l.statut === 'nouveau').length;
-    const enCours = leads.filter(
+    // KPIs commerciaux strictement séparés des candidatures et du SAV (CRM-A06)
+    const comm = routingCounts.commercialItems;
+    const total = comm.length;
+    const nouveaux = comm.filter((l) => l.statut === 'nouveau').length;
+    const enCours = comm.filter(
       (l) => l.statut === 'contacte' || l.statut === 'qualifie'
     ).length;
-    const convertis = leads.filter((l) => l.statut === 'converti').length;
+    const convertis = comm.filter((l) => l.statut === 'converti').length;
     return { total, nouveaux, enCours, convertis };
-  }, [leads]);
+  }, [routingCounts]);
 
   const availableSectors = useMemo(() => {
     const set = new Set<string>();
@@ -241,10 +286,22 @@ export default function LeadsContacts() {
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((lead) => {
+      if (routingView === 'commercial' && isNonCommercialLead(lead)) {
+        return false;
+      }
+      if (routingView === 'candidatures' && !isRecruitmentLead(lead)) {
+        return false;
+      }
+      if (routingView === 'sav' && (isRecruitmentLead(lead) || !isSavLead(lead))) {
+        return false;
+      }
       if (statusFilter !== 'all' && lead.statut !== statusFilter) {
         return false;
       }
       if (sectorFilter !== 'all' && (lead.secteur_activite || '').trim() !== sectorFilter) {
+        return false;
+      }
+      if (channelFilter !== 'all' && (lead.channel || '').trim().toLowerCase() !== channelFilter) {
         return false;
       }
       if (
@@ -254,6 +311,7 @@ export default function LeadsContacts() {
         return false;
       }
       if (!q) return true;
+      if (matchesNormalizedPhone(lead.phone, search)) return true;
       return [
         lead.entity_name,
         lead.contact_name,
@@ -263,6 +321,7 @@ export default function LeadsContacts() {
         lead.service,
         lead.secteur_activite,
         lead.mode_contact_prefere,
+        lead.channel,
         lead.notes,
         lead.utm_source,
         lead.utm_campaign,
@@ -272,7 +331,7 @@ export default function LeadsContacts() {
         .toLowerCase()
         .includes(q);
     });
-  }, [leads, statusFilter, sectorFilter, contactModeFilter, search]);
+  }, [leads, routingView, statusFilter, sectorFilter, channelFilter, contactModeFilter, search]);
 
   const openDetailModal = (lead: ContactLead, focusConvert = false) => {
     setSelectedLead(lead);
@@ -461,6 +520,31 @@ export default function LeadsContacts() {
           </div>
         </div>
 
+        {/* CRM-A06 / T02 : Séparation explicite Leads commerciaux / Candidatures / SAV */}
+        <div className="leads-tabs" style={{ marginBottom: '12px' }}>
+          <button
+            type="button"
+            onClick={() => setRoutingView('commercial')}
+            className={`leads-tab ${routingView === 'commercial' ? 'active' : ''}`}
+          >
+            Leads commerciaux ({routingCounts.commercial})
+          </button>
+          <button
+            type="button"
+            onClick={() => setRoutingView('candidatures')}
+            className={`leads-tab ${routingView === 'candidatures' ? 'active' : ''}`}
+          >
+            Candidatures recrutement ({routingCounts.candidatures})
+          </button>
+          <button
+            type="button"
+            onClick={() => setRoutingView('sav')}
+            className={`leads-tab ${routingView === 'sav' ? 'active' : ''}`}
+          >
+            Service client / SAV ({routingCounts.sav})
+          </button>
+        </div>
+
         <div className="leads-toolbar">
           <div className="leads-tabs">
             {FILTER_TABS.map((tab) => (
@@ -487,6 +571,20 @@ export default function LeadsContacts() {
                   {sec}
                 </option>
               ))}
+            </select>
+            <select
+              aria-label="Filtrer par canal"
+              value={channelFilter}
+              onChange={(e) => setChannelFilter(e.target.value)}
+              className="leads-select"
+            >
+              <option value="all">Tous les canaux</option>
+              <option value="b2b_quote_modal">Devis B2B / Entreprise</option>
+              <option value="airbnb_form">Formulaire Airbnb</option>
+              <option value="contact_form">Formulaire Contact</option>
+              <option value="sav_form">Service client / SAV</option>
+              <option value="recruitment_form">Recrutement</option>
+              <option value="other">Autre</option>
             </select>
             <select
               aria-label="Filtrer par mode de contact préféré"

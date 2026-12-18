@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { matchesNormalizedPhone } from '../../utils/phoneSearch';
 import {
   Building2,
   Users,
@@ -919,7 +920,7 @@ export default function ClientsBiensView() {
         !q ||
         dName.includes(q) ||
         (c.trigramme && c.trigramme.toLowerCase().includes(q)) ||
-        (c.phone && c.phone.toLowerCase().includes(q)) ||
+        matchesNormalizedPhone(c.phone, clientSearch) ||
         (c.email && c.email.toLowerCase().includes(q));
       const matchType = clientTypeFilter === 'all' || c.type_client_airbnb === clientTypeFilter;
       const matchStatut = clientStatutFilter === 'all' || c.statut_airbnb === clientStatutFilter;

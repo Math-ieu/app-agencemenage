@@ -5,7 +5,6 @@ export interface MarrakechServicesConfig {
   grand_menage: boolean;
   menage_airbnb: boolean;
   fin_chantier: boolean;
-  garde_malade: boolean;
   post_sinistre: boolean;
   entreprises: boolean;
   airbnb_linge: boolean;
