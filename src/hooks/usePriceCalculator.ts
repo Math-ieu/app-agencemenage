@@ -37,7 +37,14 @@ export function usePriceCalculator(formData: any, selectedService: string) {
             video_apres: formData.video_apres,
             materiel_fourni: formData.materiel_fourni,
             service_linge: formData.service_linge,
-            taux_reduction: formData.taux_reduction !== undefined ? formData.taux_reduction : formData.reduction_pourcentage
+            taux_reduction: formData.taux_reduction !== undefined ? formData.taux_reduction : formData.reduction_pourcentage,
+            grand_enabled: Boolean(formData.grand_enabled),
+            grand_people: formData.grand_people,
+            grand_hours: formData.grand_hours,
+            grand_months: formData.grand_months,
+            transport_total: formData.transport_total,
+            price_excludes_travel: Boolean(formData.price_excludes_travel),
+            tax_mode: formData.tax_mode
         };
 
         const result = calculateTotalPrice(input);
@@ -77,7 +84,14 @@ export function usePriceCalculator(formData: any, selectedService: string) {
         formData.materiel_fourni,
         formData.service_linge,
         formData.taux_reduction,
-        formData.reduction_pourcentage
+        formData.reduction_pourcentage,
+        formData.grand_enabled,
+        formData.grand_people,
+        formData.grand_hours,
+        formData.grand_months,
+        formData.transport_total,
+        formData.price_excludes_travel,
+        formData.tax_mode
     ]);
 
     return calculatedPrice;

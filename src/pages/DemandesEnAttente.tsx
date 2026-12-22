@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, Component, ErrorInfo, ReactNode } from 'react';
-import { extractJoursPassage, getDemandeStartDate } from '../utils/pricing';
+import { extractJoursPassage, getDemandeStartDate, getVilleOptions, isMarrakechCity } from '../utils/pricing';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getDemandes, getDemande, validerDemande, annulerDemande, nrpDemande, createDemande, updateDemande, affecterDemande, getUsers, generateDocument, fetchSecureDocBlob, sendWhatsApp, confirmerClient, nouveauClient, uploadDocument, exportDemandesCsv } from '../api/client';
 import { decodeId } from '../utils/obfuscation';
@@ -319,7 +319,15 @@ export default function DemandesEnAttente() {
     statut_paiement_ui: 'non_confirme',
     heard_about_us: '',
     notes: '',
-    // Champs spécifiques Grand Ménage
+    // Champs spécifiques Grand Ménage intégré & V6 (CRM-A01)
+    grand_enabled: false,
+    grand_people: 2,
+    grand_hours: 4,
+    grand_months: 'recurring',
+    grand_date: '',
+    transport_total: undefined as number | undefined,
+    price_excludes_travel: false,
+    tax_mode: '',
     // Champs spécifiques Placement & Gestion
     service_type: 'flexible',
     structure_type: '',
@@ -391,7 +399,8 @@ export default function DemandesEnAttente() {
   // @ts-ignore
   const isPlacementGestionService = selectedServiceKey.includes('placement & gestion') || selectedServiceKey.includes('placement et gestion');
   const isCleaningService = selectedServiceKey.includes('menage') || selectedServiceKey.includes('nettoyage');
-  const isMenageBureauxService = selectedServiceKey.includes('menage bureaux');
+  const isMenageBureauxService = selectedServiceKey.includes('bureaux') || selectedServiceKey.includes('bureau');
+  const isHtMode = activeSegment === 'entreprise' || isMenageBureauxService || formData.tax_mode === 'HT' || Boolean(formData.tva_active);
   // @ts-ignore
   const isPostSinistreService = selectedServiceKey.includes('post-sinistre') || selectedServiceKey.includes('post sinistre');
   // @ts-ignore
@@ -942,6 +951,7 @@ export default function DemandesEnAttente() {
       scheduling_type: 'fixed', preference_horaire: '', type_habitation: '', frequence: 'une fois', jours_passage: '', jours_intervention: [] as string[], jours_intervention_detail: [] as any[], intervention_nature: 'sinistre', accommodation_state: '', cleanliness_type: '', nb_intervenants: 1,
       surface: 50, details_pieces: '', duree: 4, produits: false, torchons: false,
       montant: '', mode_paiement: 'virement', montant_virement: '', montant_especes: '', statut_paiement_ui: 'non_confirme', heard_about_us: '', notes: '',
+      grand_enabled: false, grand_people: 2, grand_hours: 4, grand_months: 'recurring', grand_date: '', transport_total: undefined, price_excludes_travel: false, tax_mode: '',
       service_type: 'flexible', structure_type: '', nb_personnel: 1,
       lieu_garde: 'domicile', age_personne: '', sexe_personne: '',
       mobilite: '', situation_medicale: '', nb_jours: 1,
@@ -1025,43 +1035,77 @@ export default function DemandesEnAttente() {
 
     const dStartDate = getDemandeStartDate(d);
 
+    const fd: any = d.formulaire_data || {};
+    const qv6 = fd.quote_v6 || {};
+    const rawPeriod = String(fd.period || d.preference_horaire || fd.preference_horaire || '').trim();
+    const rawTimeType = String(fd.timeType || fd.schedulingType || fd.scheduling_type || '').toLowerCase();
+    const isExplicitFlexible =
+      rawTimeType === 'flex' ||
+      rawTimeType === 'flexible' ||
+      rawPeriod.toLowerCase().includes('flex') ||
+      rawPeriod.toLowerCase() === 'le matin' ||
+      rawPeriod.toLowerCase() === "l'après-midi" ||
+      rawPeriod.toLowerCase() === 'matin' ||
+      rawPeriod.toLowerCase() === 'après-midi' ||
+      rawPeriod.toLowerCase() === 'avant 09h' ||
+      rawPeriod.toLowerCase() === 'après 18h';
+    const rawFixedTime = String(
+      fd.exactTime || fd.fixedTime || (!isExplicitFlexible ? (d.heure_intervention || fd.heure || '') : '')
+    ).trim();
+    const resolvedSchedulingType = isExplicitFlexible
+      ? 'flexible'
+      : (rawFixedTime ? 'fixed' : 'flexible');
+    const resolvedTransport = fd.transport_total ?? qv6.transport_total;
+    const resolvedTaxMode =
+      fd.tax_mode ||
+      qv6.tax_mode ||
+      ((d.segment || '').toLowerCase() === 'entreprise' ? 'HT' : '');
+
     setFormData({
-      nom: d.client_name || d.formulaire_data?.nom || d.formulaire_data?.fullName || '',
-      email: d.client_email || d.formulaire_data?.email || d.client_detail?.email || '',
-      entity_name: d.client_entity || d.formulaire_data?.entityName || d.formulaire_data?.entity_name || '',
-      contact_person: d.client_contact || d.formulaire_data?.contactPerson || d.formulaire_data?.contact_person || '',
-      ville: d.formulaire_data?.ville || d.formulaire_data?.city || d.client_city || 'Casablanca',
-      quartier: normalizeQuartier(d.formulaire_data?.quartier || d.formulaire_data?.neighborhood || d.formulaire_data?.zone_label || d.client_neighborhood || ''),
-      adresse: d.client_address || d.formulaire_data?.adresse || '',
+      nom: d.client_name || fd.nom || fd.fullName || '',
+      email: d.client_email || fd.email || d.client_detail?.email || '',
+      entity_name: d.client_entity || fd.entityName || fd.entity_name || '',
+      contact_person: d.client_contact || fd.contactPerson || fd.contact_person || '',
+      ville: fd.ville || fd.city || d.client_city || 'Casablanca',
+      quartier: normalizeQuartier(fd.quartier || fd.neighborhood || fd.zone_label || d.client_neighborhood || ''),
+      adresse: d.client_address || fd.adresse || '',
       date: dStartDate,
-      date_reservation: d.formulaire_data?.date_reservation || dStartDate,
+      date_reservation: fd.date_reservation || dStartDate,
       date_demarrage: dStartDate,
       date_debut: dStartDate,
-      heure: d.heure_intervention || d.formulaire_data?.heure || d.formulaire_data?.fixedTime || '',
-      scheduling_type: d.heure_intervention || d.formulaire_data?.heure || d.formulaire_data?.fixedTime ? 'fixed' : 'flexible',
-      preference_horaire: normalizeTimePref(d.preference_horaire || d.formulaire_data?.preference_horaire || (d.formulaire_data?.schedulingTime === 'morning' ? 'matin' : d.formulaire_data?.schedulingTime === 'afternoon' ? 'apres_midi' : '')),
-      type_habitation: normalizeStructure(d.formulaire_data?.type_habitation || ''),
-      frequence: normalizeFrequence(d.frequency_label || d.formulaire_data?.frequence || (d.frequency === 'oneshot' ? 'une fois' : 'mensuel')),
+      heure: resolvedSchedulingType === 'fixed' ? rawFixedTime : '',
+      scheduling_type: resolvedSchedulingType,
+      preference_horaire: normalizeTimePref(rawPeriod || (fd.schedulingTime === 'morning' ? 'matin' : fd.schedulingTime === 'afternoon' ? 'apres_midi' : '')),
+      type_habitation: normalizeStructure(fd.type_habitation || fd.house || ''),
+      frequence: normalizeFrequence(d.frequency_label || fd.frequence || (d.frequency === 'oneshot' ? 'une fois' : 'mensuel')),
       jours_passage: resolvedPassageStr,
       jours_intervention: resolvedDays,
       jours_intervention_detail: resolvedDetail,
-      intervention_nature: d.formulaire_data?.interventionNature || d.formulaire_data?.intervention_nature || 'sinistre',
-      accommodation_state: (d.formulaire_data?.accommodationState || d.formulaire_data?.accommodation_state || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
-      cleanliness_type: (d.formulaire_data?.cleanlinessType || d.formulaire_data?.cleanliness_type || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
-      nb_intervenants: d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.people || d.formulaire_data?.nb_personnel || d.nb_intervenants || 1,
-      surface: d.formulaire_data?.surface || 50,
-      details_pieces: d.formulaire_data?.details_pieces || '',
-      duree: d.formulaire_data?.duree_heures || d.formulaire_data?.duree || d.formulaire_data?.hours || d.formulaire_data?.nb_heures || d.nb_heures || 4,
-      produits: Boolean(d.formulaire_data?.produits || d.formulaire_data?.products || d.formulaire_data?.produitsEtOutils || d.formulaire_data?.additionalServices?.produitsEtOutils),
-      torchons: Boolean(d.formulaire_data?.torchons || d.formulaire_data?.cloths || d.formulaire_data?.torchonsEtSerpierres || d.formulaire_data?.additionalServices?.torchonsEtSerpierres),
-      montant: d.prix?.toString() || d.formulaire_data?.montant || '',
-      mode_paiement: normalizePayment(d.mode_paiement || d.formulaire_data?.mode_paiement || ''),
-      montant_virement: d.formulaire_data?.montant_virement ?? d.avance_paiement ?? '',
-      montant_especes: d.formulaire_data?.montant_especes ?? '',
-      statut_paiement_ui: d.formulaire_data?.facturation?.statut_paiement_ui || d.formulaire_data?.statut_paiement_ui || d.statut_paiement_ui || (d.statut_paiement === 'integral' ? 'paye' : d.statut_paiement === 'acompte' ? 'paiement_en_attente' : d.statut_paiement === 'partiel' ? 'paiement_partiel' : 'non_confirme'),
-      heard_about_us: d.formulaire_data?.heard_about_us || d.formulaire_data?.comment_connu || d.formulaire_data?.lead_source || '',
-      notes: d.formulaire_data?.notes || '',
-      service_type: d.formulaire_data?.service_type || 'flexible',
+      intervention_nature: fd.interventionNature || fd.intervention_nature || 'sinistre',
+      accommodation_state: (fd.accommodationState || fd.accommodation_state || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+      cleanliness_type: (fd.cleanlinessType || fd.cleanliness_type || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+      nb_intervenants: fd.nb_intervenantes || fd.nb_intervenants || fd.numberOfPeople || fd.people || fd.nb_personnel || d.nb_intervenants || 1,
+      surface: fd.surface || 50,
+      details_pieces: fd.details_pieces || '',
+      duree: fd.duree_heures || fd.duree || fd.hours || fd.nb_heures || d.nb_heures || 4,
+      produits: Boolean(fd.produits || fd.products || fd.produitsEtOutils || fd.additionalServices?.produitsEtOutils),
+      torchons: Boolean(fd.torchons || fd.cloths || fd.torchonsEtSerpierres || fd.additionalServices?.torchonsEtSerpierres),
+      montant: d.prix?.toString() || fd.montant || '',
+      mode_paiement: normalizePayment(d.mode_paiement || fd.mode_paiement || ''),
+      montant_virement: fd.montant_virement ?? d.avance_paiement ?? '',
+      montant_especes: fd.montant_especes ?? '',
+      statut_paiement_ui: fd.facturation?.statut_paiement_ui || fd.statut_paiement_ui || d.statut_paiement_ui || (d.statut_paiement === 'integral' ? 'paye' : d.statut_paiement === 'acompte' ? 'paiement_en_attente' : d.statut_paiement === 'partiel' ? 'paiement_partiel' : 'non_confirme'),
+      heard_about_us: fd.heard_about_us || fd.comment_connu || fd.lead_source || '',
+      notes: fd.notes || '',
+      grand_enabled: Boolean(fd.grand_enabled),
+      grand_people: Number(fd.grand_people || 2),
+      grand_hours: Number(fd.grand_hours || 4),
+      grand_months: fd.grand_months || 'recurring',
+      grand_date: fd.grand_date || qv6.grand_date || '',
+      transport_total: typeof resolvedTransport === 'number' ? resolvedTransport : undefined,
+      price_excludes_travel: Boolean(fd.price_excludes_travel || qv6.price_excludes_travel),
+      tax_mode: resolvedTaxMode,
+      service_type: fd.service_type || 'flexible',
       structure_type: normalizeStructure(d.formulaire_data?.structure_type || ''),
       nb_personnel: d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.nb_personnel || d.nb_intervenants || 1,
       lieu_garde: d.formulaire_data?.lieu_garde || d.formulaire_data?.careLocation || 'domicile',
@@ -1191,6 +1235,16 @@ export default function DemandesEnAttente() {
       statut_paiement_ui: 'non_confirme',
       heard_about_us: d.formulaire_data?.heard_about_us || d.formulaire_data?.comment_connu || d.formulaire_data?.lead_source || '',
       notes: d.formulaire_data?.notes || '',
+      grand_enabled: Boolean(d.formulaire_data?.grand_enabled),
+      grand_people: Number(d.formulaire_data?.grand_people || 2),
+      grand_hours: Number(d.formulaire_data?.grand_hours || 4),
+      grand_months: d.formulaire_data?.grand_months || 'recurring',
+      grand_date: d.formulaire_data?.grand_date || d.formulaire_data?.quote_v6?.grand_date || '',
+      transport_total: typeof (d.formulaire_data?.transport_total ?? d.formulaire_data?.quote_v6?.transport_total) === 'number'
+        ? (d.formulaire_data?.transport_total ?? d.formulaire_data?.quote_v6?.transport_total)
+        : undefined,
+      price_excludes_travel: Boolean(d.formulaire_data?.price_excludes_travel || d.formulaire_data?.quote_v6?.price_excludes_travel),
+      tax_mode: d.formulaire_data?.tax_mode || d.formulaire_data?.quote_v6?.tax_mode || ((d.segment || '').toLowerCase() === 'entreprise' ? 'HT' : ''),
       service_type: d.formulaire_data?.service_type || 'flexible',
       structure_type: normalizeStructure(d.formulaire_data?.structure_type || ''),
       nb_personnel: d.formulaire_data?.nb_intervenantes || d.formulaire_data?.nb_intervenants || d.formulaire_data?.numberOfPeople || d.formulaire_data?.nb_personnel || d.nb_intervenants || 1,
@@ -1331,6 +1385,12 @@ export default function DemandesEnAttente() {
       details_pieces: formData.details_pieces,
       produits: formData.produits,
       torchons: formData.torchons,
+      grand_enabled: Boolean(formData.grand_enabled),
+      grand_people: formData.grand_enabled ? Number(formData.grand_people || 2) : undefined,
+      grand_hours: formData.grand_enabled ? Number(formData.grand_hours || 4) : undefined,
+      grand_months: formData.grand_enabled ? (formData.grand_months || 'recurring') : undefined,
+      grand_date: formData.grand_enabled && formData.grand_date ? formData.grand_date : undefined,
+      tax_mode: isHtMode ? 'HT' : (formData.tax_mode || undefined),
       additionalServices,
       heard_about_us: formData.heard_about_us,
       comment_connu: formData.heard_about_us,
@@ -2742,7 +2802,7 @@ export default function DemandesEnAttente() {
                     <div className="form-group">
                       <label className="label-teal">Ville *</label>
                       <select className="ws-select" required value={formData.ville} onChange={e => setFormData({ ...formData, ville: e.target.value, quartier: '' })}>
-                        {['Casablanca', 'Rabat', 'Salé', 'Temara', 'Ain Aouda', 'El Harhoura', 'Bouskoura', 'Dar Bouazza', 'Mansouria', 'Almaz', 'Sidi Rahal', 'Benslimane', 'Mohammédia', 'Ville Verte'].map(c => (
+                        {getVilleOptions(formData.ville).map(c => (
                           <option key={c} value={c}>{c}</option>
                         ))}
                       </select>
@@ -2762,6 +2822,12 @@ export default function DemandesEnAttente() {
                       <textarea rows={2} placeholder="Donnez-nous des repères pour faciliter l'intervention..." value={formData.adresse} onChange={e => setFormData({ ...formData, adresse: e.target.value })}></textarea>
                     </div>
                   </div>
+                  {isMarrakechCity(formData.ville) && (
+                    <div className="ws-surcharge-notice">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                      <p>À Marrakech, un déplacement de <strong>50 DH{isHtMode ? ' HT' : ''} / intervenante / passage</strong> s&apos;applique.</p>
+                    </div>
+                  )}
                   {['Bouskoura', 'Dar Bouazza', 'Mansouria', 'Almaz', 'Sidi Rahal', 'Benslimane', 'Mohammédia', 'Ville Verte'].includes(formData.ville) && (
                     <div className="ws-surcharge-notice">
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
@@ -2849,7 +2915,7 @@ export default function DemandesEnAttente() {
                   <div className="ws-section-header" style={{ background: '#547d7c' }}>Tarification & Paiement</div>
                   <div className="grid grid-cols-1 md:grid-cols-2" style={{ gap: '1rem', padding: '0.5rem' }}>
                     <div className="form-group">
-                      <label className="label-teal">Montant total (MAD) {calculatedPrice !== 'Sur devis' && '*'}</label>
+                      <label className="label-teal">Montant total ({isHtMode ? 'DH HT' : 'DH'}) {calculatedPrice !== 'Sur devis' && '*'}</label>
                       <div className="relative">
                         <input 
                           type="number" 
@@ -2858,17 +2924,17 @@ export default function DemandesEnAttente() {
                           value={formData.montant} 
                           onChange={e => setFormData({ ...formData, montant: e.target.value })} 
                         />
-                        {calculatedPrice && calculatedPrice !== 'Sur devis' && formData.montant !== calculatedPrice && (
+                        {calculatedPrice && calculatedPrice !== 'Sur devis' && String(formData.montant) !== String(calculatedPrice) && (
                           <button 
                             type="button"
                             onClick={() => setFormData({ ...formData, montant: calculatedPrice })}
                             className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] bg-teal-600 text-white px-2 py-0.5 rounded hover:bg-teal-700 transition-colors"
                             title="Réappliquer le prix calculé"
                           >
-                            Calculé: {calculatedPrice}
+                            Calculé: {calculatedPrice} {isHtMode ? 'DH HT' : 'DH'}
                           </button>
                         )}
-                        {calculatedPrice === 'Sur devis' && (
+                        {calculatedPrice === 'Sur devis' && !formData.montant && (
                           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-500 italic">
                             Prix sur devis
                           </span>
@@ -2876,10 +2942,10 @@ export default function DemandesEnAttente() {
                       </div>
                     </div>
                     <div className="form-group">
-                      <label className="label-teal">Mode de paiement *</label>
+                      <label className="label-teal">Mode de paiement {!editingDemande && '*'}</label>
                       <select 
                         className="ws-select" 
-                        required 
+                        required={!editingDemande} 
                         value={formData.mode_paiement} 
                         onChange={e => {
                           const newMode = e.target.value;

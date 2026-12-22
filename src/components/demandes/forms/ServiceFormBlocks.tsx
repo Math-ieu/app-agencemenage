@@ -790,6 +790,94 @@ export const PlanningBlock: React.FC<FormBlockProps> = ({ formData, setFormData 
     );
 };
 
+export const GrandMenageIntegreBlock: React.FC<FormBlockProps> = ({ formData, setFormData }) => {
+    const isAbo = Boolean(formData.frequence && formData.frequence !== 'une fois');
+    if (!isAbo && !formData.grand_enabled) return null;
+
+    const grandEnabled = Boolean(formData.grand_enabled);
+    const grandPeople = Number(formData.grand_people || 2);
+    const grandHours = Number(formData.grand_hours || 4);
+    const grandMonths = formData.grand_months || 'recurring';
+
+    return (
+        <div className="ws-form-block">
+            <div className="ws-section-header">Grand Ménage mensuel intégré</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '0.5rem' }}>
+                <div className="optional-service-card">
+                    <div className="optional-service-info">
+                        <span className="text-2xl">✨</span>
+                        <span>Inclure un Grand Ménage mensuel dans l&apos;abonnement (70 DH/h avant remise)</span>
+                    </div>
+                    <label className="toggle-switch">
+                        <input
+                            type="checkbox"
+                            checked={grandEnabled}
+                            onChange={e =>
+                                setFormData({
+                                    ...formData,
+                                    grand_enabled: e.target.checked,
+                                    grand_people: formData.grand_people || 2,
+                                    grand_hours: formData.grand_hours || 4,
+                                    grand_months: formData.grand_months || 'recurring',
+                                })
+                            }
+                        />
+                        <span className="toggle-slider"></span>
+                    </label>
+                </div>
+
+                {grandEnabled && (
+                    <div className="grid grid-cols-1 md:grid-cols-3" style={{ gap: '0.75rem', paddingTop: '0.25rem' }}>
+                        <div className="form-group">
+                            <label className="label-teal">Intervenantes (GM)</label>
+                            <input
+                                type="number"
+                                min={2}
+                                max={6}
+                                value={grandPeople}
+                                onChange={e => setFormData({ ...formData, grand_people: Math.max(2, Number(e.target.value) || 2) })}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label className="label-teal">Durée GM (heures)</label>
+                            <input
+                                type="number"
+                                min={4}
+                                max={10}
+                                value={grandHours}
+                                onChange={e => setFormData({ ...formData, grand_hours: Math.max(4, Number(e.target.value) || 4) })}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label className="label-teal">Périodicité GM</label>
+                            <select
+                                className="ws-select"
+                                value={grandMonths}
+                                onChange={e => setFormData({ ...formData, grand_months: e.target.value })}
+                            >
+                                <option value="recurring">Récurrent (chaque mois)</option>
+                                <option value="first_only">1er mois uniquement</option>
+                                <option value="current">Mois en cours uniquement</option>
+                                <option value="next">Mois suivant uniquement</option>
+                            </select>
+                        </div>
+                        {formData.grand_date && (
+                            <div className="form-group" style={{ gridColumn: 'span 3' }}>
+                                <label className="label-teal">Date prévue Grand Ménage</label>
+                                <input
+                                    type="date"
+                                    value={formData.grand_date}
+                                    onChange={e => setFormData({ ...formData, grand_date: e.target.value })}
+                                />
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
 export const OptionalServicesBlock: React.FC<FormBlockProps> = ({ formData, setFormData }) => (
     <div className="ws-form-block">
         <div className="ws-section-header">Services optionnels</div>

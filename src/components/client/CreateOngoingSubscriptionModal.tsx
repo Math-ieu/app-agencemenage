@@ -11,6 +11,7 @@ import { emitFinanceSync } from '../../utils/paymentSync';
 import { useToastStore } from '../../store/toast';
 import { useAuthStore } from '../../store/auth';
 import { getStatutPaiementFromMode } from '../../utils/paymentRules';
+import { getVilleOptions } from '../../utils/pricing';
 
 const PAYMENT_STATUS_OPTIONS = [
   { value: 'non_confirme', apiValue: 'non_paye', label: 'Non confirmé' },
@@ -35,12 +36,6 @@ const SERVICES_CONFIG = {
     "Autre service"
   ]
 };
-
-const VILLES_LIST = [
-  'Casablanca', 'Rabat', 'Salé', 'Temara', 'Ain Aouda', 'El Harhoura',
-  'Bouskoura', 'Dar Bouazza', 'Mansouria', 'Almaz', 'Sidi Rahal', 'Benslimane',
-  'Mohammédia', 'Ville Verte'
-];
 
 interface CreateOngoingSubscriptionModalProps {
   isOpen: boolean;
@@ -99,6 +94,11 @@ export const CreateOngoingSubscriptionModal: React.FC<CreateOngoingSubscriptionM
     statut_paiement_ui: 'paye',
     heard_about_us: '',
     notes: '',
+    grand_enabled: false,
+    grand_people: 2,
+    grand_hours: 4,
+    grand_months: 'recurring',
+    tax_mode: '',
     service_type: 'flexible',
     structure_type: 'Bureaux',
     nb_personnel: 1,
@@ -568,7 +568,7 @@ export const CreateOngoingSubscriptionModal: React.FC<CreateOngoingSubscriptionM
                     onChange={e => setFormData({ ...formData, ville: e.target.value, quartier: '' })}
                     style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: '8px', border: '1.5px solid #cbd5e1' }}
                   >
-                    {VILLES_LIST.map(v => (
+                    {getVilleOptions(formData.ville).map(v => (
                       <option key={v} value={v}>{v}</option>
                     ))}
                   </select>
@@ -787,7 +787,7 @@ export const CreateOngoingSubscriptionModal: React.FC<CreateOngoingSubscriptionM
                         }}
                         title="Réappliquer le prix calculé"
                       >
-                        Calculé: {calculatedPrice} MAD
+                        Calculé: {calculatedPrice} {activeSegment === 'entreprise' || selectedService.toLowerCase().includes('bureau') ? 'DH HT' : 'DH'}
                       </button>
                     )}
                     {calculatedPrice === 'Sur devis' && (

@@ -7,6 +7,7 @@ import {
   DurationBlock, 
   PeopleBlock, 
   PlanningBlock, 
+  GrandMenageIntegreBlock,
   OptionalServicesBlock 
 } from '../ServiceFormBlocks';
 
@@ -28,6 +29,7 @@ export const MenageStandardForm: React.FC<MenageStandardFormProps> = (props) => 
       <DurationBlock {...props} />
       <PeopleBlock {...props} />
       <PlanningBlock {...props} />
+      <GrandMenageIntegreBlock {...props} />
       <OptionalServicesBlock {...props} />
     </>
   );

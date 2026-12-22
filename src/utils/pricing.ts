@@ -9,6 +9,36 @@ export const SURCHARGE_CITIES = [
     "Ville Verte"
 ];
 
+export const CRM_VILLES_LIST = [
+    "Casablanca",
+    "Rabat",
+    "Marrakech",
+    "Salé",
+    "Temara",
+    "Ain Aouda",
+    "El Harhoura",
+    "Bouskoura",
+    "Dar Bouazza",
+    "Mansouria",
+    "Almaz",
+    "Sidi Rahal",
+    "Benslimane",
+    "Mohammédia",
+    "Ville Verte"
+];
+
+export const getVilleOptions = (currentVille?: string | null): string[] => {
+    const trimmed = (currentVille || "").trim();
+    if (!trimmed) return CRM_VILLES_LIST;
+    const exists = CRM_VILLES_LIST.some(
+        (v) => v.toLowerCase() === trimmed.toLowerCase()
+    );
+    return exists ? CRM_VILLES_LIST : [trimmed, ...CRM_VILLES_LIST];
+};
+
+export const isMarrakechCity = (ville?: string | null): boolean =>
+    (ville || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() === "marrakech";
+
 export const calculateSurchargeMultiplier = (
     dateStr: string,
     schedulingType: string,
@@ -252,6 +282,13 @@ export interface PricingInput {
     service_linge?: boolean;
     rooms?: any;
     taux_reduction?: number;
+    grand_enabled?: boolean;
+    grand_people?: number;
+    grand_hours?: number;
+    grand_months?: string;
+    transport_total?: number | null;
+    price_excludes_travel?: boolean;
+    tax_mode?: string;
 }
 
 export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' => {
@@ -401,15 +438,16 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
         }
     }
 
-    // 3. Ménage Bureaux — base 60 DH HT/h ; produits/torchons en option flat (brief)
-    if (serviceLower.includes('menage bureaux')) {
+    // 3. Ménage Bureaux — base 60 DH HT/h ; produits/torchons en option flat + déplacement Marrakech/zone
+    if (serviceLower.includes('bureaux') || serviceLower.includes('bureau')) {
         const customRate = Number((input as any).tarif_horaire || (input as any).tarif_base || (input as any).rate);
         const baseRate = customRate > 0 ? customRate : 60;
         const est = input.surface ? estimateResources(serviceLower, input) : null;
-        const effDuree = est ? est.duration : Math.max(Number(duree) || 0, 2);
+        const effDuree = Number(duree) > 0 ? Math.max(Number(duree), isSubscription && !isOneShot ? 2 : 4) : (est ? est.duration : 2);
         const effPeople = Number(nb_intervenants) > 0 ? Number(nb_intervenants) : (est ? est.people : 1);
         const optionsPerVisit = (produits ? 90 : 0) + (torchons ? 40 : 0);
         const laborPerVisit = effDuree * effPeople * baseRate * multiplier;
+        const travelFeePerInterv = (isMarrakechCity(ville) || locationSurcharge > 0 || input.zone_eloignee || input.is_far_zone) ? 50 : 0;
 
         if (isSubscription && !isOneShot) {
             const laborMonthly = laborPerVisit * numPassages;
@@ -417,10 +455,20 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
                 ? (Number(input.taux_reduction) / 100)
                 : getSubscriptionDiscountRate(frequence, serviceLower, effDuree);
             const discountAmount = laborMonthly * discountRate; // remise sur la main-d'œuvre uniquement
+            const travelTotal = input.price_excludes_travel
+                ? 0
+                : (typeof input.transport_total === 'number'
+                    ? input.transport_total
+                    : numPassages * effPeople * travelFeePerInterv);
             // Options en ligne flat (une seule fois), conformément au brief
-            return Math.round(laborMonthly - discountAmount + optionsPerVisit);
+            return Math.round(laborMonthly - discountAmount + optionsPerVisit + travelTotal);
         } else {
-            return Math.round(laborPerVisit + optionsPerVisit);
+            const travelTotal = input.price_excludes_travel
+                ? 0
+                : (typeof input.transport_total === 'number'
+                    ? input.transport_total
+                    : effPeople * travelFeePerInterv);
+            return Math.round(laborPerVisit + optionsPerVisit + travelTotal);
         }
     }
 
@@ -453,24 +501,46 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
         const est = (isGrand || input.surface) ? estimateResources(serviceLower, input) : null;
         const effDuree = Number(duree) > 0 ? Math.max(Number(duree), minHours) : (est ? est.duration : minHours);
         const effPeople = Number(nb_intervenants) > 0 ? Number(nb_intervenants) : (est ? est.people : 1);
+        const travelFeePerInterv = (isMarrakechCity(ville) || locationSurcharge > 0 || input.zone_eloignee || input.is_far_zone) ? 50 : 0;
 
         let totalServicePrice = 0;
+        let travelTotal = 0;
 
         if (isSubscription && !isOneShot) {
-            const monthlyHours = effDuree * numPassages;
-            const subtotalMonthly = monthlyHours * baseRate * effPeople;
             const discountRate = (input.taux_reduction !== undefined && input.taux_reduction !== null)
                 ? (Number(input.taux_reduction) / 100)
                 : getSubscriptionDiscountRate(frequence, serviceLower, effDuree);
-            const discountAmount = subtotalMonthly * discountRate;
-            totalServicePrice = (subtotalMonthly - discountAmount) * multiplier;
+
+            const hasIntegratedGrand = !isGrand && Boolean(input.grand_enabled) && numPassages >= 1;
+            const grandCount = hasIntegratedGrand ? 1 : 0;
+            const standardCount = Math.max(0, numPassages - grandCount);
+            const grandPeople = hasIntegratedGrand ? Math.max(2, Number(input.grand_people || effPeople)) : 0;
+            const grandHours = hasIntegratedGrand ? Math.max(4, Number(input.grand_hours || effDuree)) : 0;
+
+            const standardLabor = standardCount * effDuree * baseRate * effPeople * (1 - discountRate);
+            const grandLabor = grandCount * grandPeople * grandHours * 70 * (1 - discountRate);
+            totalServicePrice = (standardLabor + grandLabor) * multiplier;
+
+            if (!input.price_excludes_travel) {
+                if (typeof input.transport_total === 'number' && travelFeePerInterv > 0) {
+                    travelTotal = (standardCount * effPeople + grandCount * grandPeople) * travelFeePerInterv;
+                } else if (typeof input.transport_total === 'number') {
+                    travelTotal = input.transport_total;
+                } else if (travelFeePerInterv > 0) {
+                    travelTotal = (standardCount * effPeople + grandCount * grandPeople) * travelFeePerInterv;
+                }
+            }
         } else {
             totalServicePrice = effDuree * baseRate * effPeople * multiplier;
+            if (!input.price_excludes_travel) {
+                travelTotal = typeof input.transport_total === 'number'
+                    ? input.transport_total
+                    : (effPeople * travelFeePerInterv);
+            }
         }
 
-        let price = totalServicePrice;
+        let price = totalServicePrice + travelTotal;
         if (produits) price += 90;
-        if (locationSurcharge > 0) price += 50;
         if (torchons) price += 40;
 
         return Math.round(price);

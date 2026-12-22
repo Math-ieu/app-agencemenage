@@ -12,6 +12,7 @@ import { getDemandes, updateDemande, annulerDemande, confirmerCAO, getUsers, aff
 import { useToastStore } from '../store/toast';
 import { useAuthStore } from '../store/auth';
 import { encodeId } from '../utils/obfuscation';
+import { getVilleOptions } from '../utils/pricing';
 import { checkPermission, hasPermission, hasPermissionWithContext, AIRBNB_PERMISSIONS } from '../utils/permissions';
 import { CommandeAirbnb, TdbInterventionsResponse, SuggestionIntervenante } from '../types/airbnb';
 import {
@@ -5389,7 +5390,7 @@ export default function Dashboard() {
                             <div className="form-group">
                               <label className="label-teal">Ville *</label>
                               <select className="ws-select" required value={editFormData.ville} onChange={e => setEditFormData({ ...editFormData, ville: e.target.value, quartier: '' })}>
-                                {['Casablanca', 'Rabat', 'Salé', 'Temara', 'Ain Aouda', 'El Harhoura', 'Bouskoura', 'Dar Bouazza', 'Mansouria', 'Almaz', 'Sidi Rahal', 'Benslimane', 'Mohammédia', 'Ville Verte'].map(c => (
+                                {getVilleOptions(editFormData.ville).map(c => (
                                   <option key={c} value={c}>{c}</option>
                                 ))}
                               </select>
