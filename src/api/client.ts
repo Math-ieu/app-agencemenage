@@ -343,6 +343,11 @@ export const updateAgent = (id: number, data: FormData | Record<string, unknown>
 export const deleteAgent = (id: number) =>
   apiClient.delete(`/api/agents/${id}/`);
 
+export const revokeAgentConsent = (
+  id: number,
+  channel: 'mission_photo' | 'public_site' | 'public_organic' | 'public_paid_ads' | 'public_print'
+) => apiClient.post(`/api/agents/${id}/revoke-consent/`, { channel });
+
 // ─── Missions ────────────────────────────────────────────────────────────────
 export const getMissions = (params?: Record<string, string | number>) =>
   apiClient.get('/api/missions/', { params });

@@ -655,13 +655,24 @@ export default function GestionAbonnements() {
       mawlid: 'Mawlid Ennabawi'
     };
 
-    // Find active holiday from DB or fallback to Aid el Kebir
-    const activeFete = fetes.find((f: any) => f.actif && f.date) || {
-      type: 'aid_kebir',
-      date: `${new Date().getFullYear()}-05-27`,
-      jours_avant: 1,
-      jours_apres: 2
-    };
+    // CRM-A04 : afficher uniquement une fête active future ou en cours (aucun fallback codé en dur dépassé)
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const upcomingFetes = (Array.isArray(fetes) ? fetes : [])
+      .filter((f: any) => {
+        if (!f || !f.actif || !f.date) return false;
+        const baseDate = new Date(f.date);
+        if (Number.isNaN(baseDate.getTime())) return false;
+        const endDate = new Date(baseDate);
+        endDate.setDate(baseDate.getDate() + (f.jours_apres ?? 2));
+        endDate.setHours(23, 59, 59, 999);
+        return endDate >= todayStart;
+      })
+      .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    const activeFete = upcomingFetes[0];
+    if (!activeFete) return null;
 
     const dateObj = new Date(activeFete.date);
     const label = typeLabelMap[activeFete.type] || activeFete.label || activeFete.type || 'Aïd el Kébir';
@@ -1598,16 +1609,18 @@ export default function GestionAbonnements() {
             </div>
           </div>
 
-          {/* Jours Fériés Auto Banner Alert */}
-          <div className="ga-holiday-banner">
-            <div className="ga-holiday-header">
-              <Moon size={18} color="#b45309" />
-              <span>{activeHolidayBanner.title}</span>
+          {/* Jours Fériés Banner Alert — affiché uniquement si une fête active future/en cours est configurée (CRM-A04) */}
+          {activeHolidayBanner && (
+            <div className="ga-holiday-banner">
+              <div className="ga-holiday-header">
+                <Moon size={18} color="#b45309" />
+                <span>{activeHolidayBanner.title}</span>
+              </div>
+              <div className="ga-holiday-body">
+                Période de suspension prévue du <strong>{activeHolidayBanner.debutDayStr} au {activeHolidayBanner.finDayMonthStr}</strong>. <strong>{activeHolidayBanner.passagesConcernes} passage(s) concerné(s)</strong> — information clients à coordonner par les commerciaux (sans envoi automatique en préproduction). {activeHolidayBanner.confirmedReports} report(s) confirmé(s), {activeHolidayBanner.enAttente} en attente de réponse client.
+              </div>
             </div>
-            <div className="ga-holiday-body">
-              Suspension automatique du <strong>{activeHolidayBanner.debutDayStr} au {activeHolidayBanner.finDayMonthStr}</strong>. <strong>{activeHolidayBanner.passagesConcernes} passages concernés</strong> — les commerciaux ont été notifiés par e-mail et WhatsApp afin d'informer leurs clients. {activeHolidayBanner.confirmedReports} reports confirmés, {activeHolidayBanner.enAttente} en attente de réponse client.
-            </div>
-          </div>
+          )}
 
           {/* KPI Cards Section */}
           <div className="ga-kpi-grid">
@@ -2080,7 +2093,7 @@ export default function GestionAbonnements() {
               <div className="ga-milestone-item">
                 <div className="ga-milestone-dot" style={{ background: currentDayNum >= 15 ? '#0d9488' : '#cbd5e1' }} />
                 <div className="ga-milestone-date">15 du mois</div>
-                <div className="ga-milestone-desc">Envoi automatique WhatsApp + email</div>
+                <div className="ga-milestone-desc">Préparation facturation &amp; envoi (après validation)</div>
               </div>
               <div className="ga-milestone-item">
                 <div className="ga-milestone-dot" style={{ background: currentDayNum >= 18 ? '#0d9488' : '#cbd5e1' }} />
@@ -2365,15 +2378,14 @@ export default function GestionAbonnements() {
           {/* Automatismes de cette vue Black Banner */}
           <div className="ga-auto-banner">
             <div className="ga-auto-header">
-              <RefreshCw size={16} /> Automatismes de cette vue
+              <RefreshCw size={16} /> Cycle de facturation mensuel (pilotage manuel)
             </div>
             <div className="ga-auto-list">
-              <div>• <strong>15 du mois — 08h00 :</strong> génération automatique des factures (calcul des passages 4 ou 5, PDF, calendrier des interventions)</div>
-              <div>• <strong>15 du mois :</strong> envoi automatique WhatsApp, e-mail, facture PDF et calendrier des passages</div>
-              <div>• <strong>18 du mois :</strong> 1er rappel WhatsApp</div>
-              <div>• <strong>23 du mois :</strong> 2ème rappel WhatsApp</div>
-              <div>• <strong>27 du mois :</strong> suspension automatique de la prestation + notification automatique au Chargé de Clientèle</div>
-              <div>• <strong>Prorata automatique</strong> pour tout abonnement démarrant en cours de mois</div>
+              <div>• <strong>15 du mois :</strong> préparation des factures (calcul des passages 4 ou 5, PDF, calendrier) et envoi après contrôle</div>
+              <div>• <strong>18 du mois :</strong> 1er rappel de règlement (validation commerciale)</div>
+              <div>• <strong>23 du mois :</strong> 2ème rappel de règlement (validation commerciale)</div>
+              <div>• <strong>27 du mois :</strong> revue de suspension de la prestation avec le Chargé de Clientèle</div>
+              <div>• <strong>Prorata calculé</strong> pour tout abonnement démarrant en cours de mois</div>
             </div>
           </div>
         </>

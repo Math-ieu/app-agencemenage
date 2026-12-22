@@ -25,8 +25,10 @@ import {
 import {
   convertContactLead,
   deleteContactLead,
+  eraseLeadCndp,
   getContactLeads,
   updateContactLead,
+  withdrawLeadConsent,
 } from '../api/leads';
 import type { ContactLead, ContactLeadStatus } from '../types/lead';
 import { MarketingAttributionCard } from '../components/demandes/MarketingAttributionCard';
@@ -410,6 +412,62 @@ export default function LeadsContacts() {
       addToast('Contact supprimé.', 'success');
     } catch {
       addToast('Impossible de supprimer ce contact pour le moment. Veuillez réessayer.', 'error');
+    }
+  };
+
+  const [cndpBusyId, setCndpBusyId] = useState<number | null>(null);
+
+  const handleWithdrawRhConsent = async (lead: ContactLead, closeApplication: boolean) => {
+    const confirmMsg = closeApplication
+      ? `Clôturer la candidature #${lead.id} (${lead.entity_name}) ? Sans accord pour futures missions, les données seront purgées/anonymisées conformément à CNDP-06.`
+      : `Enregistrer le retrait d'accord « futures missions 2 ans » pour la candidature #${lead.id} (${lead.entity_name}) ?`;
+    if (!window.confirm(confirmMsg)) return;
+    setCndpBusyId(lead.id);
+    try {
+      const { data } = await withdrawLeadConsent(lead.id, closeApplication);
+      if (data.erased) {
+        setLeads((prev) => prev.filter((item) => item.id !== lead.id));
+        if (selectedLead?.id === lead.id) setSelectedLead(null);
+        addToast('Candidature clôturée et purgée (aucun accord futur).', 'success');
+      } else if (data.lead) {
+        setLeads((prev) => prev.map((item) => (item.id === data.lead!.id ? data.lead! : item)));
+        if (selectedLead?.id === data.lead.id) setSelectedLead(data.lead);
+        addToast(
+          closeApplication
+            ? 'Clôture enregistrée (retrait tracé).'
+            : "Retrait d'accord futures missions enregistré.",
+          'success'
+        );
+      } else {
+        await fetchLeads();
+        addToast('Action CNDP enregistrée.', 'success');
+      }
+    } catch {
+      addToast("Impossible d'enregistrer le retrait ou la clôture pour le moment.", 'error');
+    } finally {
+      setCndpBusyId(null);
+    }
+  };
+
+  const handleEraseLeadCndp = async (lead: ContactLead) => {
+    if (!canDelete) return;
+    if (
+      !window.confirm(
+        `Confirmer l'effacement CNDP définitif du dossier #${lead.id} (${lead.entity_name}) ? Cette action anonymise les données personnelles et inscrit l'empreinte non nominative au registre anti-réapparition (CNDP-14).`
+      )
+    ) {
+      return;
+    }
+    setCndpBusyId(lead.id);
+    try {
+      await eraseLeadCndp(lead.id, 'demande_personne_concernee');
+      setLeads((prev) => prev.filter((item) => item.id !== lead.id));
+      if (selectedLead?.id === lead.id) setSelectedLead(null);
+      addToast('Effacement CNDP effectué et inscrit au registre anti-réapparition.', 'success');
+    } catch {
+      addToast("Impossible d'exécuter l'effacement CNDP pour le moment.", 'error');
+    } finally {
+      setCndpBusyId(null);
     }
   };
 
@@ -1036,18 +1094,91 @@ export default function LeadsContacts() {
                       </button>
                     </section>
                   ) : nonCommercial ? (
-                    <section className="lm-state lm-state-info">
-                      <span className="lm-state-icon">
-                        <Info size={18} />
-                      </span>
-                      <div className="lm-state-text">
-                        <div className="lm-state-title">{getNonCommercialBadge(lead)}</div>
-                        <div className="lm-state-sub">
-                          Ce contact ne peut pas être transformé en demande commerciale. Suivez son traitement avec le
-                          statut et les notes ci-dessus.
+                    <>
+                      <section className="lm-state lm-state-info">
+                        <span className="lm-state-icon">
+                          <Info size={18} />
+                        </span>
+                        <div className="lm-state-text">
+                          <div className="lm-state-title">{getNonCommercialBadge(lead)}</div>
+                          <div className="lm-state-sub">
+                            Ce contact ne peut pas être transformé en demande commerciale. Suivez son traitement avec le
+                            statut et les notes ci-dessus.
+                          </div>
                         </div>
-                      </div>
-                    </section>
+                      </section>
+
+                      {isRecruitmentLead(lead) && (
+                        <section className="lm-card" style={{ marginTop: 12 }}>
+                          <h3 className="lm-card-title">Consentements &amp; conservation RH (CNDP-06 / CNDP-07)</h3>
+                          <dl className="lm-info-grid">
+                            <div className="lm-info-item">
+                              <div className="lm-info-text">
+                                <dt className="lm-info-label">Accord candidature en cours</dt>
+                                <dd className="lm-info-value">
+                                  {lead.consent_application ? 'Oui' : 'Non renseigné'}
+                                </dd>
+                              </div>
+                            </div>
+                            <div className="lm-info-item">
+                              <div className="lm-info-text">
+                                <dt className="lm-info-label">Accord futures missions (2 ans max)</dt>
+                                <dd className="lm-info-value">
+                                  {lead.consent_withdrawn_at
+                                    ? `Retiré le ${formatDateTime(lead.consent_withdrawn_at)}`
+                                    : lead.consent_future_missions
+                                      ? 'Oui (accordé)'
+                                      : 'Non (refusé)'}
+                                </dd>
+                              </div>
+                            </div>
+                            <div className="lm-info-item">
+                              <div className="lm-info-text">
+                                <dt className="lm-info-label">Langue / version</dt>
+                                <dd className="lm-info-value">
+                                  {[lead.consent_language || 'fr', lead.consent_policy_version].filter(Boolean).join(' · ')}
+                                </dd>
+                              </div>
+                            </div>
+                            <div className="lm-info-item">
+                              <div className="lm-info-text">
+                                <dt className="lm-info-label">Échéance max dossier hors CV</dt>
+                                <dd className="lm-info-value">
+                                  {lead.retention_delete_after ? formatDateTime(lead.retention_delete_after) : 'Clôture / retrait'}
+                                </dd>
+                              </div>
+                            </div>
+                          </dl>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                            <button
+                              type="button"
+                              disabled={cndpBusyId === lead.id}
+                              onClick={() => handleWithdrawRhConsent(lead, false)}
+                              className="lm-btn lm-btn-dark"
+                            >
+                              Enregistrer retrait accord futur
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cndpBusyId === lead.id}
+                              onClick={() => handleWithdrawRhConsent(lead, true)}
+                              style={{
+                                padding: '8px 14px',
+                                borderRadius: 8,
+                                border: '1px solid #fca5a5',
+                                backgroundColor: '#fef2f2',
+                                color: '#b91c1c',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Clôturer candidature (purge si sans accord)
+                            </button>
+                          </div>
+                        </section>
+                      )}
+                    </>
                   ) : (
                     canConvert && (
                       <section className={`lm-convert ${focusConvertSection ? 'is-highlighted' : ''}`}>
@@ -1107,6 +1238,32 @@ export default function LeadsContacts() {
                     )
                   )}
                 </div>
+
+                {canDelete && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                    <button
+                      type="button"
+                      disabled={cndpBusyId === lead.id}
+                      onClick={() => handleEraseLeadCndp(lead)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '7px 12px',
+                        borderRadius: 8,
+                        border: '1px solid #fecaca',
+                        backgroundColor: '#fff',
+                        color: '#b91c1c',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      Effacement CNDP (CNDP-14)
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

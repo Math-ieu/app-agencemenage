@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   getAgent, getMissions, getFeedbacks,
-  updateAgent, deleteAgent, fetchSecureDocBlob, getDemandes, sendProfilToDemande,
+  updateAgent, deleteAgent, revokeAgentConsent, fetchSecureDocBlob, getDemandes, sendProfilToDemande,
   getAgentHistory, getDemandesHistorique, API_URL, toSameOriginApiUrl
 } from '../api/client';
 import { decodeId, encodeId } from '../utils/obfuscation';
@@ -207,11 +207,89 @@ export default function ProfilDetails() {
     info: true,
     notes: true,
     media: true,
+    consents: true,
     finance: true,
     evaluation: true,
     missions: true,
     historique: true,
   });
+
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [consentForm, setConsentForm] = useState({
+    consent_mission_photo: false,
+    consent_public_site: false,
+    consent_public_site_expires_at: '',
+    consent_public_organic: false,
+    consent_public_organic_expires_at: '',
+    consent_public_paid_ads: false,
+    consent_public_paid_ads_expires_at: '',
+    consent_public_print: false,
+    consent_public_print_expires_at: '',
+  });
+
+  useEffect(() => {
+    if (!agent) return;
+    setConsentForm({
+      consent_mission_photo: Boolean(agent.consent_mission_photo),
+      consent_public_site: Boolean(agent.consent_public_site),
+      consent_public_site_expires_at: agent.consent_public_site_expires_at ? agent.consent_public_site_expires_at.slice(0, 10) : '',
+      consent_public_organic: Boolean(agent.consent_public_organic),
+      consent_public_organic_expires_at: agent.consent_public_organic_expires_at ? agent.consent_public_organic_expires_at.slice(0, 10) : '',
+      consent_public_paid_ads: Boolean(agent.consent_public_paid_ads),
+      consent_public_paid_ads_expires_at: agent.consent_public_paid_ads_expires_at ? agent.consent_public_paid_ads_expires_at.slice(0, 10) : '',
+      consent_public_print: Boolean(agent.consent_public_print),
+      consent_public_print_expires_at: agent.consent_public_print_expires_at ? agent.consent_public_print_expires_at.slice(0, 10) : '',
+    });
+  }, [agent]);
+
+  const handleSaveImageConsents = async () => {
+    if (!agent) return;
+    setConsentSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        consent_mission_photo: consentForm.consent_mission_photo,
+        consent_public_site: consentForm.consent_public_site,
+        consent_public_site_expires_at: consentForm.consent_public_site_expires_at || null,
+        consent_public_organic: consentForm.consent_public_organic,
+        consent_public_organic_expires_at: consentForm.consent_public_organic_expires_at || null,
+        consent_public_paid_ads: consentForm.consent_public_paid_ads,
+        consent_public_paid_ads_expires_at: consentForm.consent_public_paid_ads_expires_at || null,
+        consent_public_print: consentForm.consent_public_print,
+        consent_public_print_expires_at: consentForm.consent_public_print_expires_at || null,
+      };
+      const res = await updateAgent(agent.id, payload);
+      setAgent(res.data);
+      addToast('Autorisations d’image enregistrées', 'success');
+    } catch (err) {
+      console.error('Error saving image consents:', err);
+      addToast("Erreur lors de l'enregistrement des autorisations d'image", 'error');
+    } finally {
+      setConsentSaving(false);
+    }
+  };
+
+  const handleRevokeImageConsent = async (
+    channel: 'mission_photo' | 'public_site' | 'public_organic' | 'public_paid_ads' | 'public_print',
+    label: string
+  ) => {
+    if (!agent) return;
+    if (!window.confirm(`Révoquer l'autorisation « ${label} » pour ${agent.full_name || agent.first_name} ?`)) return;
+    setConsentSaving(true);
+    try {
+      const res = await revokeAgentConsent(agent.id, channel);
+      if (res.data?.agent) {
+        setAgent(res.data.agent);
+      } else {
+        await fetchData();
+      }
+      addToast(`Autorisation « ${label} » révoquée`, 'success');
+    } catch (err) {
+      console.error('Error revoking image consent:', err);
+      addToast("Erreur lors de la révocation de l'autorisation", 'error');
+    } finally {
+      setConsentSaving(false);
+    }
+  };
 
   const fetchData = async () => {
     if (!id) return;
@@ -1394,6 +1472,197 @@ export default function ProfilDetails() {
             </div>
           </Accordion>
         )}
+
+        {/* ── 3 bis. Autorisations d'image & portraits (CNDP-08 / CNDP-09) ── */}
+        <Accordion
+          title="Autorisations d’image & portraits (CNDP)"
+          icon={<Image size={18} />}
+          isOpen={Boolean(openSections.consents)}
+          onToggle={() => toggle('consents')}
+          color={C.teal}
+        >
+          <p style={{ fontSize: 13, color: '#475569', marginTop: 0, marginBottom: 16 }}>
+            La photo de <strong>fiche de mission</strong> (client affecté uniquement) est strictement distincte des{' '}
+            <strong>4 autorisations de portraits publics</strong> (site web, publications organiques, campagnes publicitaires, imprimés).
+          </p>
+
+          {/* Photo de fiche de mission (CNDP-08) */}
+          <div style={{
+            padding: '14px 16px',
+            borderRadius: 10,
+            border: '1px solid #cbd5e1',
+            backgroundColor: '#f8fafc',
+            marginBottom: 16,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600, color: '#0f172a', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={consentForm.consent_mission_photo}
+                onChange={(e) => setConsentForm((prev) => ({ ...prev, consent_mission_photo: e.target.checked }))}
+                style={{ width: 18, height: 18 }}
+              />
+              <span>Photo autorisée sur la fiche de mission (client affecté)</span>
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#64748b' }}>
+              {agent.consent_mission_photo_revoked_at && (
+                <span style={{ color: '#b91c1c', fontWeight: 600 }}>
+                  Révoquée le {new Date(agent.consent_mission_photo_revoked_at).toLocaleDateString('fr-FR')}
+                </span>
+              )}
+              {agent.consent_mission_photo && (
+                <button
+                  type="button"
+                  disabled={consentSaving}
+                  onClick={() => handleRevokeImageConsent('mission_photo', 'Photo fiche de mission')}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid #fca5a5',
+                    backgroundColor: '#fef2f2',
+                    color: '#b91c1c',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Révoquer
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 4 autorisations portraits publics séparées (CNDP-09) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginBottom: 16 }}>
+            {(
+              [
+                {
+                  key: 'consent_public_site' as const,
+                  expKey: 'consent_public_site_expires_at' as const,
+                  revokedAt: agent.consent_public_site_revoked_at,
+                  channel: 'public_site' as const,
+                  label: '1. Site web (agencemenage.ma)',
+                },
+                {
+                  key: 'consent_public_organic' as const,
+                  expKey: 'consent_public_organic_expires_at' as const,
+                  revokedAt: agent.consent_public_organic_revoked_at,
+                  channel: 'public_organic' as const,
+                  label: '2. Publications organiques (réseaux)',
+                },
+                {
+                  key: 'consent_public_paid_ads' as const,
+                  expKey: 'consent_public_paid_ads_expires_at' as const,
+                  revokedAt: agent.consent_public_paid_ads_revoked_at,
+                  channel: 'public_paid_ads' as const,
+                  label: '3. Campagnes publicitaires payantes',
+                },
+                {
+                  key: 'consent_public_print' as const,
+                  expKey: 'consent_public_print_expires_at' as const,
+                  revokedAt: agent.consent_public_print_revoked_at,
+                  channel: 'public_print' as const,
+                  label: '4. Supports imprimés / brochures',
+                },
+              ]
+            ).map((item) => (
+              <div
+                key={item.key}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid #e2e8f0',
+                  backgroundColor: '#ffffff',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#1e293b', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={consentForm[item.key]}
+                    onChange={(e) => setConsentForm((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                    style={{ width: 16, height: 16 }}
+                  />
+                  <span>{item.label}</span>
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#64748b' }}>
+                  <span>Échéance (optionnelle)</span>
+                  <input
+                    type="date"
+                    value={consentForm[item.expKey]}
+                    onChange={(e) => setConsentForm((prev) => ({ ...prev, [item.expKey]: e.target.value }))}
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: 12,
+                      color: '#334155',
+                    }}
+                  />
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
+                  <span style={{ fontSize: 11, color: item.revokedAt ? '#b91c1c' : '#64748b' }}>
+                    {item.revokedAt
+                      ? `Retiré le ${new Date(item.revokedAt).toLocaleDateString('fr-FR')}`
+                      : agent[item.key]
+                        ? 'Actif'
+                        : 'Non autorisé'}
+                  </span>
+                  {agent[item.key] && (
+                    <button
+                      type="button"
+                      disabled={consentSaving}
+                      onClick={() => handleRevokeImageConsent(item.channel, item.label)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #fca5a5',
+                        backgroundColor: '#fef2f2',
+                        color: '#b91c1c',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Retirer
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              disabled={consentSaving}
+              onClick={handleSaveImageConsents}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '9px 18px',
+                borderRadius: 10,
+                border: 'none',
+                backgroundColor: C.teal,
+                color: 'white',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: consentSaving ? 'not-allowed' : 'pointer',
+                opacity: consentSaving ? 0.6 : 1,
+              }}
+            >
+              <ClipboardCheck size={16} />
+              {consentSaving ? 'Enregistrement…' : 'Enregistrer les autorisations'}
+            </button>
+          </div>
+        </Accordion>
 
         {/* ── 4. Solde financier ── */}
         <Accordion title="Solde financier" icon={<ArrowLeft size={18} />} isOpen={openSections.finance} onToggle={() => toggle('finance')} color={C.tan}>

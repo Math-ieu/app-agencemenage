@@ -46,6 +46,15 @@ export interface ContactLead {
   converted_at: string | null;
   converted_by: number | null;
   converted_by_name?: string | null;
+  // CNDP-05 / CNDP-06 / CNDP-07 : preuve consentement RH & conservation
+  consent_application?: boolean;
+  consent_future_missions?: boolean;
+  consent_language?: string;
+  consent_policy_version?: string;
+  consent_captured_at?: string | null;
+  consent_withdrawn_at?: string | null;
+  closed_at?: string | null;
+  retention_delete_after?: string | null;
   created_at: string;
   updated_at: string;
 }

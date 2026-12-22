@@ -211,7 +211,15 @@ export default function Clients() {
   const [dateDebut, setDateDebut] = useState('');
   const [dateFin, setDateFin] = useState('');
 
-  const hasActiveFilters = serviceFilter !== 'Tout' || segmentFilter !== 'Tout' || commercialFilter !== 'Tout' || dateDebut || dateFin;
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+    activeTab !== 'tout' ||
+    serviceFilter !== 'Tout' ||
+    segmentFilter !== 'Tout' ||
+    commercialFilter !== 'Tout' ||
+    dateDebut ||
+    dateFin
+  );
 
   const fetchData = async () => {
     setLoading(true);
@@ -438,6 +446,8 @@ export default function Clients() {
   };
 
   const resetFilters = () => {
+    setSearch('');
+    setActiveTab('tout');
     setCommercialFilter('Tout');
     setSegmentFilter('Tout');
     setServiceFilter('Tout');
@@ -595,6 +605,57 @@ export default function Clients() {
       {/* Table / Mobile Cards */}
       {loading ? (
         <div className="loading-state"><div className="spinner" /></div>
+      ) : clients.length === 0 ? (
+        <div
+          className="clients-empty-state"
+          role="status"
+          style={{
+            marginTop: '16px',
+            padding: '44px 24px',
+            borderRadius: '14px',
+            border: '1px dashed #cbd5e1',
+            backgroundColor: '#f8fafc',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
+          <Search size={32} style={{ color: '#94a3b8' }} aria-hidden="true" />
+          <p style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#1e293b' }}>
+            Aucun résultat trouvé (0 client)
+          </p>
+          <p style={{ margin: 0, fontSize: '13px', color: '#64748b', maxWidth: '440px' }}>
+            {hasActiveFilters
+              ? 'Aucun dossier client ne correspond à votre recherche ou aux filtres sélectionnés.'
+              : 'Aucun client enregistré pour le moment.'}
+          </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              style={{
+                marginTop: '6px',
+                height: '38px',
+                padding: '0 16px',
+                borderRadius: '8px',
+                border: '1px solid #0f766e',
+                backgroundColor: '#0f766e',
+                color: '#ffffff',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <XCircle size={15} />
+              Réinitialiser les filtres
+            </button>
+          )}
+        </div>
       ) : (
         <>
           {/* Desktop / Tablet Table View */}

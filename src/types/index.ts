@@ -115,6 +115,23 @@ export interface Agent {
   is_blacklisted?: boolean;
   assigned_to?: number | null;
   assigned_to_name?: string | null;
+  // CNDP-08 / CNDP-09 : matricule, photo fiche mission & 4 portraits publics séparés
+  matricule?: string;
+  consent_mission_photo?: boolean;
+  consent_mission_photo_at?: string | null;
+  consent_mission_photo_revoked_at?: string | null;
+  consent_public_site?: boolean;
+  consent_public_site_expires_at?: string | null;
+  consent_public_site_revoked_at?: string | null;
+  consent_public_organic?: boolean;
+  consent_public_organic_expires_at?: string | null;
+  consent_public_organic_revoked_at?: string | null;
+  consent_public_paid_ads?: boolean;
+  consent_public_paid_ads_expires_at?: string | null;
+  consent_public_paid_ads_revoked_at?: string | null;
+  consent_public_print?: boolean;
+  consent_public_print_expires_at?: string | null;
+  consent_public_print_revoked_at?: string | null;
 }
 
 export interface MarketingTouch {
