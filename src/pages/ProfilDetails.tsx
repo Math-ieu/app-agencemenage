@@ -269,19 +269,15 @@ export default function ProfilDetails() {
   };
 
   const handleRevokeImageConsent = async (
-    channel: 'mission_photo' | 'public_site' | 'public_organic' | 'public_paid_ads' | 'public_print',
+    scope: 'mission_photo' | 'site' | 'organic' | 'paid_ads' | 'print',
     label: string
   ) => {
     if (!agent) return;
     if (!window.confirm(`Révoquer l'autorisation « ${label} » pour ${agent.full_name || agent.first_name} ?`)) return;
     setConsentSaving(true);
     try {
-      const res = await revokeAgentConsent(agent.id, channel);
-      if (res.data?.agent) {
-        setAgent(res.data.agent);
-      } else {
-        await fetchData();
-      }
+      await revokeAgentConsent(agent.id, scope);
+      await fetchData();
       addToast(`Autorisation « ${label} » révoquée`, 'success');
     } catch (err) {
       console.error('Error revoking image consent:', err);
@@ -1544,28 +1540,28 @@ export default function ProfilDetails() {
                   key: 'consent_public_site' as const,
                   expKey: 'consent_public_site_expires_at' as const,
                   revokedAt: agent.consent_public_site_revoked_at,
-                  channel: 'public_site' as const,
+                  channel: 'site' as const,
                   label: '1. Site web (agencemenage.ma)',
                 },
                 {
                   key: 'consent_public_organic' as const,
                   expKey: 'consent_public_organic_expires_at' as const,
                   revokedAt: agent.consent_public_organic_revoked_at,
-                  channel: 'public_organic' as const,
+                  channel: 'organic' as const,
                   label: '2. Publications organiques (réseaux)',
                 },
                 {
                   key: 'consent_public_paid_ads' as const,
                   expKey: 'consent_public_paid_ads_expires_at' as const,
                   revokedAt: agent.consent_public_paid_ads_revoked_at,
-                  channel: 'public_paid_ads' as const,
+                  channel: 'paid_ads' as const,
                   label: '3. Campagnes publicitaires payantes',
                 },
                 {
                   key: 'consent_public_print' as const,
                   expKey: 'consent_public_print_expires_at' as const,
                   revokedAt: agent.consent_public_print_revoked_at,
-                  channel: 'public_print' as const,
+                  channel: 'print' as const,
                   label: '4. Supports imprimés / brochures',
                 },
               ]

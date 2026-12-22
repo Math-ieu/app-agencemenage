@@ -345,8 +345,8 @@ export const deleteAgent = (id: number) =>
 
 export const revokeAgentConsent = (
   id: number,
-  channel: 'mission_photo' | 'public_site' | 'public_organic' | 'public_paid_ads' | 'public_print'
-) => apiClient.post(`/api/agents/${id}/revoke-consent/`, { channel });
+  scope: 'mission_photo' | 'site' | 'organic' | 'paid_ads' | 'print'
+) => apiClient.post(`/api/agents/${id}/revoke-consent/`, { scope });
 
 // ─── Missions ────────────────────────────────────────────────────────────────
 export const getMissions = (params?: Record<string, string | number>) =>

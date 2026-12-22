@@ -275,14 +275,36 @@ export default function LeadsContacts() {
     return { total, nouveaux, enCours, convertis };
   }, [routingCounts]);
 
+  // CRM-A05 : pré-alimenter la liste Secteur avec le référentiel B2B officiel + secteurs dynamiques présents en base
   const availableSectors = useMemo(() => {
-    const set = new Set<string>();
+    const defaults = [
+      'Automobile',
+      'Banques et assurances',
+      'Bureaux / Services',
+      'Commerce',
+      'Éducation',
+      'Entreprises',
+      'Hôtellerie',
+      'Immobilier',
+      'Industrie',
+      'Logistique',
+      'Restauration',
+      'Santé',
+      'Transport',
+      'Autre',
+    ];
+    const seen = new Map<string, string>();
+    for (const s of defaults) {
+      seen.set(s.toLowerCase(), s);
+    }
     leads.forEach((l) => {
       if (l.secteur_activite && l.secteur_activite.trim()) {
-        set.add(l.secteur_activite.trim());
+        const clean = l.secteur_activite.trim();
+        const key = clean.toLowerCase();
+        if (!seen.has(key)) seen.set(key, clean);
       }
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [leads]);
 
   const filteredLeads = useMemo(() => {
@@ -300,7 +322,10 @@ export default function LeadsContacts() {
       if (statusFilter !== 'all' && lead.statut !== statusFilter) {
         return false;
       }
-      if (sectorFilter !== 'all' && (lead.secteur_activite || '').trim() !== sectorFilter) {
+      if (
+        sectorFilter !== 'all' &&
+        (lead.secteur_activite || '').trim().toLowerCase() !== sectorFilter.trim().toLowerCase()
+      ) {
         return false;
       }
       if (channelFilter !== 'all' && (lead.channel || '').trim().toLowerCase() !== channelFilter) {
