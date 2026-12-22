@@ -554,13 +554,13 @@ export async function genererDevisPlacementFlexible(data: DevisPlacementFlexible
       doc.setFont('helvetica', 'bolditalic');
       doc.setFontSize(9);
       doc.setTextColor(...TEXT);
-      doc.text("Agence Ménage SARL — Groupe Agence PREMIUM Services", pageWidth/2, footY + 5.5, { align: 'center' });
+      doc.text("AGENCE MENAGE SARL AU — Capital 100 000 DH", pageWidth/2, footY + 5.5, { align: 'center' });
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(...MUTED);
-      doc.text("Bureau Casa : 36A Boulevard d'Anfa, 7ème étage  ·  Bureau Rabat : Avenue Hassan II, Centre commercial REDA porte G", pageWidth/2, footY + 10.5, { align: 'center' });
-      doc.text("Email : mehdi@agencemenage.ma  ·  RC : 704771  ·  Patente : 35409085  ·  IF : 71002832  ·  ICE : 003854034000063", pageWidth/2, footY + 15, { align: 'center' });
+      doc.text("Siège : 96, bd d'Anfa, Rés. Le Printemps d'Anfa, 7e ét., n° 71 · Accueil : 36, bd d'Anfa, Rés. Anafee A, n° 78, Casablanca", pageWidth/2, footY + 10.5, { align: 'center' });
+      doc.text("contact@agencemenage.ma  ·  05 22 20 02 39  ·  RC : 704771  ·  IF : 71002832  ·  ICE : 003854034000063", pageWidth/2, footY + 15, { align: 'center' });
     }
   }
 

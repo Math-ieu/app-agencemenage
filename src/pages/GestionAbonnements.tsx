@@ -1285,8 +1285,8 @@ export default function GestionAbonnements() {
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(148, 163, 184);
-    doc.text('Agence Ménage SARL — R.C. 123456 — Patente 987654 — IF 456789', 105, 276, { align: 'center' });
-    doc.text('Facture générée automatiquement via la plateforme Agence Ménage', 105, 281, { align: 'center' });
+    doc.text("AGENCE MENAGE SARL AU — RC : 704771 — IF : 71002832 — ICE : 003854034000063 — Siège : 96, bd d'Anfa, Casablanca", 105, 276, { align: 'center' });
+    doc.text("Accueil commercial : 36, bd d'Anfa, Rés. Anafee A, n° 78, Casablanca · contact@agencemenage.ma", 105, 281, { align: 'center' });
 
     doc.save(fileName);
   };
