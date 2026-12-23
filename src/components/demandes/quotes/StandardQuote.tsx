@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { FormulaBox, B, s, OptRow, ResultBar, fmt, Field } from "./QuoteShared";
 import RemiseSection, { type RemiseValue } from "./RemiseSection";
-import { SURCHARGE_CITIES, getDynamicMonthPassagesCount, estimateResources, extractJoursPassage, getSubscriptionDiscountRate, isMonthlyFrequency, getMonthlyFrequencyCount } from "../../../utils/pricing";
+import { isSurchargeZone, getDemandeStartDate, getDynamicMonthPassagesCount, estimateResources, extractJoursPassage, getSubscriptionDiscountRate, isMonthlyFrequency, getMonthlyFrequencyCount } from "../../../utils/pricing";
 import type { QuotePrestationLine } from "./QuoteSection";
 
 // Brief Services 02–05 — Ménage standard (60 DH/h, min 4h) & Grand ménage (70 DH/h, min 6h)
@@ -51,17 +51,18 @@ export default function StandardQuote({ demande, onPrestationsChange }: Standard
   const isGrand = service.includes("grand");
   const defaultRate = isGrand ? 70 : 60;
   const rate = Number(data.tarif_horaire || data.tarif_base || data.rate) || defaultRate;
-  const minHours = isGrand ? 6 : 4;
+  const minHours = 4;
 
-  // Ville concernée par le supplément zone éloignée ?
+  // Ville / quartier concerné par le supplément zone éloignée (+50 DH / intervenante / passage) ?
   const ville = data.ville || data.city || demande.client_city || "";
-  const villeConcernee = SURCHARGE_CITIES.includes(ville);
+  const quartier = data.quartier || data.neighborhood || data.zone_label || demande.client_neighborhood || "";
+  const villeConcernee = isSurchargeZone(ville, quartier, data.zone_fee ?? data.zone_fee_ht);
 
   const [surface, setSurface] = useState<number | "">(data.surface !== undefined && data.surface !== null && data.surface !== "" ? Number(data.surface) : "");
 
-  const rawExistingPeople = data.nb_intervenantes ?? data.nb_intervenants ?? data.numberOfPeople ?? data.nb_personnel ?? demande.nb_intervenants;
+  const rawExistingPeople = data.nb_intervenantes ?? data.nb_intervenants ?? data.numberOfPeople ?? data.people ?? data.nb_personnel ?? demande.nb_intervenants;
   const initialEst = (surface !== "" && surface > 0) ? estimateResources(service, { surface }) : null;
-  const rawExistingHours = data.duree ?? data.nb_heures ?? data.heures ?? data.duration ?? demande.nb_heures;
+  const rawExistingHours = data.duree ?? data.nb_heures ?? data.heures ?? data.hours ?? data.duration ?? demande.nb_heures;
 
   const initialHeures = (rawExistingHours !== undefined && rawExistingHours !== null && rawExistingHours !== "" && !isNaN(Number(rawExistingHours)) && Number(rawExistingHours) > 0)
     ? Math.max(minHours, Number(rawExistingHours))
@@ -211,10 +212,10 @@ export default function StandardQuote({ demande, onPrestationsChange }: Standard
   };
 
   const [opts, setOpts] = useState(() => ({
-    produits: Boolean(data.produits),
-    torchons: Boolean(data.torchons),
+    produits: Boolean(data.produits || data.products),
+    torchons: Boolean(data.torchons || data.cloths),
     pack: Boolean(data.pack_integral),
-    // Zone activée par défaut si une ville concernée a été choisie sur la demande
+    // Zone activée par défaut si une ville/quartier concerné a été choisi sur la demande
     zone: data.zone_eloignee !== undefined ? Boolean(data.zone_eloignee) : villeConcernee,
   }));
   const togOpt = (k: "produits" | "torchons" | "pack" | "zone") => setOpts(o => ({ ...o, [k]: !o[k] }));
@@ -245,7 +246,7 @@ export default function StandardQuote({ demande, onPrestationsChange }: Standard
         produits: Boolean(freshData.produits),
         torchons: Boolean(freshData.torchons),
         pack: Boolean(freshData.pack_integral),
-        zone: freshData.zone_eloignee !== undefined ? Boolean(freshData.zone_eloignee) : SURCHARGE_CITIES.includes(freshData.ville || freshData.city || demande.client_city || ""),
+        zone: freshData.zone_eloignee !== undefined ? Boolean(freshData.zone_eloignee) : isSurchargeZone(freshData.ville || freshData.city || demande.client_city || "", freshData.quartier || freshData.neighborhood || freshData.zone_label || demande.client_neighborhood || "", freshData.zone_fee ?? freshData.zone_fee_ht),
       });
     }
     if (freshData.reduction_abonnement !== undefined || freshData.remise_etendue_pct !== undefined || freshData.code_promo !== undefined || freshData.code_promo_pct !== undefined) {
@@ -286,14 +287,16 @@ export default function StandardQuote({ demande, onPrestationsChange }: Standard
   }, [minHours, heures]);
 
   const isAbo = frequency === "subscription";
-  const dynamicPassages = getDynamicMonthPassagesCount(demande);
+  const startDate = getDemandeStartDate(demande);
+  const dynamicPassages = getDynamicMonthPassagesCount(demande, [], startDate);
   const rawFreq = demande.frequency_label || demande.formulaire_data?.frequence || '';
   const isMonthly = isMonthlyFrequency(rawFreq);
   const fallbackPassages = isMonthly ? getMonthlyFrequencyCount(rawFreq) : joursSemaine * 4;
   const nbPassages = isAbo ? (dynamicPassages > 0 ? dynamicPassages : fallbackPassages) : 1;
 
+  const zoneTotal = opts.zone ? OPT_ZONE * personnes * nbPassages : 0;
   const optionsTotal = (opts.produits ? OPT_PRODUITS : 0) + (opts.torchons ? OPT_TORCHONS : 0)
-    + (opts.pack ? OPT_PACK : 0) + (opts.zone ? OPT_ZONE : 0);
+    + (opts.pack ? OPT_PACK : 0) + zoneTotal;
 
   const laborPerPassage = heures * personnes * rate;
   const laborBase = laborPerPassage * nbPassages; // mensuel si abo, sinon par passage
@@ -345,7 +348,7 @@ export default function StandardQuote({ demande, onPrestationsChange }: Standard
     if (opts.produits) prestations.push({ designation: "Produits ménagers fournis par l'agence", montant: OPT_PRODUITS });
     if (opts.torchons) prestations.push({ designation: "Torchons et serpières (usage unique)", montant: OPT_TORCHONS });
     if (opts.pack) prestations.push({ designation: "Pack Intégral (produits + torchons + matériel)", montant: OPT_PACK });
-    if (opts.zone) prestations.push({ designation: "Zone éloignée (Bouskoura, Dar Bouazza, Mohammédia…)", montant: OPT_ZONE });
+    if (opts.zone) prestations.push({ designation: (isAbo || personnes > 1) ? `Déplacement zone (${personnes} pers × ${nbPassages} passage${nbPassages > 1 ? 's' : ''} × ${OPT_ZONE} DH)` : `Zone éloignée (+${OPT_ZONE} DH)`, montant: zoneTotal });
 
     onPrestationsChange(prestations, total, {
       surface: surface === "" ? 0 : surface,

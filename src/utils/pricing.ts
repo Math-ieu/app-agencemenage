@@ -39,30 +39,86 @@ export const getVilleOptions = (currentVille?: string | null): string[] => {
 export const isMarrakechCity = (ville?: string | null): boolean =>
     (ville || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() === "marrakech";
 
+const normalizeZoneKey = (val?: string | null): string =>
+    (val || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[’']/g, "'")
+        .toLowerCase()
+        .trim();
+
+/**
+ * Zones +50 DH / intervenante / passage alignées sur le référentiel V6 RC4
+ * (19 zones Casablanca, 8 zones Rabat + villes historiques + Marrakech).
+ */
+export const V6_SURCHARGE_ZONE_NAMES = [
+    // Casablanca (+50 DH)
+    "aeropole",
+    "ain harrouda",
+    "bouskoura",
+    "dar bouazza",
+    "echellalate",
+    "errahma",
+    "golf city",
+    "jack beach",
+    "lahraouiyine",
+    "mediouna",
+    "mohammedia",
+    "nouaceur",
+    "ouled azzouz",
+    "ouled saleh",
+    "sapino",
+    "tamaris",
+    "tit mellil",
+    "ville verte",
+    "zenata",
+    // Rabat (+50 DH)
+    "ain atiq",
+    "bouknadel",
+    "casino — harhoura",
+    "casino - harhoura",
+    "el menzeh",
+    "harhoura",
+    "plage des nations",
+    "sables d'or",
+    "val d'or",
+    // Villes périphériques historiques
+    "mansouria",
+    "almaz",
+    "sidi rahal",
+    "benslimane",
+];
+
+export const isSurchargeZone = (
+    ville?: string | null,
+    quartier?: string | null,
+    explicitZoneFee?: number | null
+): boolean => {
+    if (explicitZoneFee === 50) return true;
+    if (explicitZoneFee === 0) return false;
+    if (isMarrakechCity(ville)) return true;
+    const vNorm = normalizeZoneKey(ville);
+    const qNorm = normalizeZoneKey(quartier);
+    const matchesList = (norm: string) =>
+        Boolean(norm) &&
+        V6_SURCHARGE_ZONE_NAMES.some(
+            (z) => norm === z || norm.startsWith(`${z} `) || norm.startsWith(`${z}—`) || norm.startsWith(`${z}-`) || norm.includes(`(${z})`)
+        );
+    return matchesList(vNorm) || matchesList(qNorm);
+};
+
 export const calculateSurchargeMultiplier = (
     dateStr: string,
-    schedulingType: string,
-    fixedTime: string,
-    preferenceHoraire: string,
+    _schedulingType: string,
+    _fixedTime: string,
+    _preferenceHoraire: string,
     holidayMultiplier?: number
 ): number => {
     if (!dateStr) return 1;
 
+    // Aligné V6 RC4 (v6-pricing.ts & demandes/pricing_engine.py) :
+    // aucune majoration soir (+50 %) sur les créneaux >= 18h ; seul un éventuel multiplicateur férié explicite s'applique.
     let multiplier = 1;
-    let isEvening = false;
-    if (schedulingType === "fixed" && fixedTime) {
-        const [hours] = fixedTime.split(":").map(Number);
-        if (hours >= 18) {
-            isEvening = true;
-        }
-    } else if (schedulingType === "flexible" && (preferenceHoraire === "apres_midi" || preferenceHoraire === "soir")) {
-        // En backoffice, on a 'apres_midi' et parfois 'soir'
-        if (preferenceHoraire === "soir") isEvening = true;
-    }
-
-    if (isEvening) {
-        multiplier += 0.5;
-    }
     if (holidayMultiplier && holidayMultiplier > 1) {
         multiplier += (holidayMultiplier - 1);
     }
@@ -241,6 +297,9 @@ export interface PricingInput {
     produits: boolean;
     torchons: boolean;
     ville: string;
+    quartier?: string;
+    zone_fee?: number | null;
+    zone_fee_ht?: number | null;
     date: string;
     date_reservation?: string;
     date_demarrage?: string;
@@ -307,15 +366,21 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
         'nettoyage fin de chantier',
         'garde malade',
         'placement & gestion',
-        'placement et gestion'
+        'placement et gestion',
+        'gestion rh',
+        'gestion 360'
     ];
 
     if (surDevisServices.some(s => serviceLower.includes(s))) {
         return 'Sur devis';
     }
 
-    // Common options and surcharges
-    const locationSurcharge = SURCHARGE_CITIES.includes(ville) ? 50 : 0;
+    // Common options and surcharges (aligné V6 RC4 : ville + quartier + zone_fee)
+    const explicitZoneFee = typeof input.zone_fee === 'number'
+        ? input.zone_fee
+        : (typeof input.zone_fee_ht === 'number' ? input.zone_fee_ht : null);
+    const hasZoneSurcharge = isSurchargeZone(ville, input.quartier, explicitZoneFee);
+    const locationSurcharge = hasZoneSurcharge ? 50 : 0;
     const multiplier = calculateSurchargeMultiplier(date, scheduling_type, heure, preference_horaire);
 
     // Subscriptions setup
@@ -343,17 +408,19 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
     }
 
     let dynamicPassages = 0;
+    const effectiveStartDate = input.date_reservation || input.date_demarrage || input.date_debut || input.date;
     if (isSubscription && !isOneShot) {
         const dummyDemande = {
             id: (input as any)?.id,
             formulaire_data: input,
             frequency_label: frequence,
-            date_intervention: input.date_reservation || input.date_demarrage || input.date_debut || input.date,
-            date_demarrage: input.date_reservation || input.date_demarrage || input.date_debut || input.date,
+            date_intervention: effectiveStartDate,
+            date_demarrage: effectiveStartDate,
             jours_passage: input.jours_passage || input.jours_intervention,
             jours_intervention_detail: input.jours_intervention_detail
         };
-        dynamicPassages = getDynamicMonthPassagesCount(dummyDemande);
+        // Aligné V6 RC4 : compter les occurrences réelles du mois de démarrage (y compris les mois à 5 occurrences)
+        dynamicPassages = getDynamicMonthPassagesCount(dummyDemande, [], effectiveStartDate);
     }
     const numPassages = dynamicPassages > 0 ? dynamicPassages : (visitsPerWeek * 4);
 
@@ -435,7 +502,7 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
         const effPeople = Number(nb_intervenants) > 0 ? Number(nb_intervenants) : (est ? est.people : 1);
         const optionsPerVisit = (produits ? 90 : 0) + (torchons ? 40 : 0);
         const laborPerVisit = effDuree * effPeople * baseRate * multiplier;
-        const travelFeePerInterv = (isMarrakechCity(ville) || locationSurcharge > 0 || input.zone_eloignee || input.is_far_zone) ? 50 : 0;
+        const travelFeePerInterv = (hasZoneSurcharge || input.zone_eloignee || input.is_far_zone) ? 50 : 0;
 
         if (isSubscription && !isOneShot) {
             const laborMonthly = laborPerVisit * numPassages;
@@ -445,18 +512,18 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
             const discountAmount = laborMonthly * discountRate; // remise sur la main-d'œuvre uniquement
             const travelTotal = input.price_excludes_travel
                 ? 0
-                : (typeof input.transport_total === 'number'
-                    ? input.transport_total
-                    : numPassages * effPeople * travelFeePerInterv);
+                : (travelFeePerInterv > 0
+                    ? numPassages * effPeople * travelFeePerInterv
+                    : (typeof input.transport_total === 'number' ? input.transport_total : 0));
             // Aligné V6 RC4 (CRM-CALC) : en Ménage Bureaux, les produits (+90 DH HT) sont facturés par passage (identique au site)
             const optionsTotal = optionsPerVisit * numPassages;
             return Math.round(laborMonthly - discountAmount + optionsTotal + travelTotal);
         } else {
             const travelTotal = input.price_excludes_travel
                 ? 0
-                : (typeof input.transport_total === 'number'
-                    ? input.transport_total
-                    : effPeople * travelFeePerInterv);
+                : (travelFeePerInterv > 0
+                    ? effPeople * travelFeePerInterv
+                    : (typeof input.transport_total === 'number' ? input.transport_total : 0));
             return Math.round(laborPerVisit + optionsPerVisit + travelTotal);
         }
     }
@@ -479,18 +546,18 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
         return Math.round(base * multiplier);
     }
 
-    // 6. Ménage Standard, Grand Ménage
+    // 6. Ménage Standard, Grand Ménage (aligné V6 RC4 : min 4h pour Standard ET Grand ménage autonome)
     if (serviceLower.includes('menage standard') || serviceLower.includes('grand menage')) {
         const isGrand = serviceLower.includes('grand menage');
         const customRate = Number((input as any).tarif_horaire || (input as any).tarif_base || (input as any).rate);
         const baseRate = customRate > 0 ? customRate : (isGrand ? 70 : 60);
-        const minHours = isGrand ? 5 : 4;
+        const minHours = 4;
 
         // Auto-derive from surface if surface is specified (Grand Ménage / Post-Déménagement)
         const est = (isGrand || input.surface) ? estimateResources(serviceLower, input) : null;
         const effDuree = Number(duree) > 0 ? Math.max(Number(duree), minHours) : (est ? est.duration : minHours);
         const effPeople = Number(nb_intervenants) > 0 ? Number(nb_intervenants) : (est ? est.people : 1);
-        const travelFeePerInterv = (isMarrakechCity(ville) || locationSurcharge > 0 || input.zone_eloignee || input.is_far_zone) ? 50 : 0;
+        const travelFeePerInterv = (hasZoneSurcharge || input.zone_eloignee || input.is_far_zone) ? 50 : 0;
 
         let totalServicePrice = 0;
         let travelTotal = 0;
@@ -500,7 +567,20 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
                 ? (Number(input.taux_reduction) / 100)
                 : getSubscriptionDiscountRate(frequence, serviceLower, effDuree);
 
-            const hasIntegratedGrand = !isGrand && Boolean(input.grand_enabled) && numPassages >= 1;
+            // Respecter grand_months ('recurring' | 'current' | 'next') par rapport au mois de démarrage
+            const gMonths = (input.grand_months || 'recurring').toLowerCase();
+            let grandAppliesToActiveMonth = true;
+            if (gMonths === 'current' || gMonths === 'next') {
+                const now = new Date();
+                const startParsed = effectiveStartDate ? new Date(`${String(effectiveStartDate).slice(0, 10)}T12:00:00`) : now;
+                const isStartInCurrentMonth = !isNaN(startParsed.getTime()) &&
+                    startParsed.getFullYear() === now.getFullYear() &&
+                    startParsed.getMonth() === now.getMonth();
+                grandAppliesToActiveMonth = (gMonths === 'current' && isStartInCurrentMonth) ||
+                    (gMonths === 'next' && !isStartInCurrentMonth);
+            }
+
+            const hasIntegratedGrand = !isGrand && Boolean(input.grand_enabled) && numPassages >= 1 && grandAppliesToActiveMonth;
             const grandCount = hasIntegratedGrand ? 1 : 0;
             const standardCount = Math.max(0, numPassages - grandCount);
             const grandPeople = hasIntegratedGrand ? Math.max(2, Number(input.grand_people || effPeople)) : 0;
@@ -511,20 +591,18 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
             totalServicePrice = (standardLabor + grandLabor) * multiplier;
 
             if (!input.price_excludes_travel) {
-                if (typeof input.transport_total === 'number' && travelFeePerInterv > 0) {
+                if (travelFeePerInterv > 0) {
                     travelTotal = (standardCount * effPeople + grandCount * grandPeople) * travelFeePerInterv;
                 } else if (typeof input.transport_total === 'number') {
                     travelTotal = input.transport_total;
-                } else if (travelFeePerInterv > 0) {
-                    travelTotal = (standardCount * effPeople + grandCount * grandPeople) * travelFeePerInterv;
                 }
             }
         } else {
             totalServicePrice = effDuree * baseRate * effPeople * multiplier;
             if (!input.price_excludes_travel) {
-                travelTotal = typeof input.transport_total === 'number'
-                    ? input.transport_total
-                    : (effPeople * travelFeePerInterv);
+                travelTotal = travelFeePerInterv > 0
+                    ? (effPeople * travelFeePerInterv)
+                    : (typeof input.transport_total === 'number' ? input.transport_total : 0);
             }
         }
 
@@ -663,10 +741,10 @@ export const calculateSinglePassagePrice = (demande: any): number => {
         return Math.round(basePrice);
     }
 
-    // 4. Standard / Grand Ménage / Autres services
+    // 4. Standard / Grand Ménage / Autres services (aligné V6 RC4 : min 4h pour Grand ménage aussi)
     const isGrand = service.includes('grand');
     const baseRate = Number(formData.tarif_horaire) || (isGrand ? 70 : 60);
-    const minHours = isGrand ? 5 : 4;
+    const minHours = 4;
     const duree = Math.max(Number(demande.nb_heures || formData.duree) || 0, minHours);
     const nbPersonnes = Math.max(1, Number(demande.nb_intervenants || formData.nb_personnes || formData.nb_intervenants) || 1);
 

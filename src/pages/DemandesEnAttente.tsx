@@ -414,7 +414,7 @@ export default function DemandesEnAttente() {
   const isFinChantierService = selectedServiceKey.includes('fin de chantier') || selectedServiceKey.includes('fin chantier');
   // @ts-ignore
   const isAutreService = selectedServiceKey.includes('autre service') || selectedServiceKey.includes('autre_service');
-  const minDuree = isGrandMenageService ? 5 : isMenageBureauxService ? (formData.frequence === 'une fois' ? 4 : 2) : 4;
+  const minDuree = isGrandMenageService ? 4 : isMenageBureauxService ? (formData.frequence === 'une fois' ? 4 : 2) : 4;
 
   const calculatedPrice = usePriceCalculator(formData, selectedService);
   const estimatedResources = useResourceEstimator(formData, selectedService);

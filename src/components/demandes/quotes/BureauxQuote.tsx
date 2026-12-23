@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { FormulaBox, B, s, OptRow, ResultBar, fmt, Field } from "./QuoteShared";
 import RemiseSection, { type RemiseValue } from "./RemiseSection";
-import { SURCHARGE_CITIES, getDynamicMonthPassagesCount, getSubscriptionDiscountRate } from "../../../utils/pricing";
+import { isSurchargeZone, getDemandeStartDate, getDynamicMonthPassagesCount, getSubscriptionDiscountRate } from "../../../utils/pricing";
 import type { QuotePrestationLine } from "./QuoteSection";
 import JoursInterventionSelector, { getInitialDays, formatDaysSummary, getDefaultDaysForCount, addHoursToTime } from "./JoursInterventionSelector";
 
@@ -71,14 +71,15 @@ interface BureauxQuoteProps {
 export default function BureauxQuote({ demande, onPrestationsChange }: BureauxQuoteProps) {
   const data = demande.formulaire_data || {};
 
-  // Ville concernée par le supplément zone éloignée ?
+  // Ville / quartier concerné par le supplément zone éloignée (+50 DH / intervenante / passage) ?
   const ville = data.ville || data.city || demande.client_city || "";
-  const villeConcernee = SURCHARGE_CITIES.includes(ville);
+  const quartier = data.quartier || data.neighborhood || data.zone_label || demande.client_neighborhood || "";
+  const villeConcernee = isSurchargeZone(ville, quartier, data.zone_fee_ht ?? data.zone_fee);
   const zoneDefault = (d: any) => d.zone_eloignee !== undefined ? Boolean(d.zone_eloignee) : villeConcernee;
 
   const [opts, setOpts] = useState(() => ({
-    produits: Boolean(data.produits),
-    torchons: Boolean(data.torchons),
+    produits: Boolean(data.produits || data.products),
+    torchons: Boolean(data.torchons || data.cloths),
     pack: Boolean(data.pack_integral),
     zone: zoneDefault(data),
   }));
@@ -91,8 +92,8 @@ export default function BureauxQuote({ demande, onPrestationsChange }: BureauxQu
     promoPct: Number(data.code_promo_pct || 0),
   }));
 
-  const [heures, setHeures] = useState(() => data.nb_heures || data.heures || data.duree || data.duration || demande.nb_heures || 3);
-  const [personnes, setPersonnes] = useState(() => data.nb_intervenantes || data.nb_intervenants || data.numberOfPeople || data.nb_personnel || demande.nb_intervenants || 1);
+  const [heures, setHeures] = useState(() => data.nb_heures || data.heures || data.duree || data.hours || data.duration || demande.nb_heures || 3);
+  const [personnes, setPersonnes] = useState(() => data.nb_intervenantes || data.nb_intervenants || data.numberOfPeople || data.people || data.nb_personnel || demande.nb_intervenants || 1);
 
   // frequency state
   const [frequency, setFrequency] = useState(() => {
@@ -230,23 +231,26 @@ export default function BureauxQuote({ demande, onPrestationsChange }: BureauxQu
   };
 
   const isAbo = frequency === "subscription";
-  const dynamicPassages = getDynamicMonthPassagesCount(demande);
+  const startDate = getDemandeStartDate(demande);
+  const dynamicPassages = getDynamicMonthPassagesCount(demande, [], startDate);
   const nbPassages = isAbo ? (dynamicPassages > 0 ? dynamicPassages : (visitsMap[subFrequency] * 4)) : 1;
 
-  const optionsPerPassage = (opts.produits ? OPT_PRODUITS : 0) + (opts.torchons ? OPT_TORCHONS : 0)
-    + (opts.pack ? OPT_PACK : 0) + (opts.zone ? OPT_ZONE : 0);
+  const produitsTotal = opts.produits ? OPT_PRODUITS * nbPassages : 0;
+  const torchonsTotal = opts.torchons ? OPT_TORCHONS * nbPassages : 0;
+  const packTotal = opts.pack ? OPT_PACK : 0;
+  const zoneTotal = opts.zone ? OPT_ZONE * personnes * nbPassages : 0;
 
   const rate = Number(data.tarif_horaire || data.tarif_base || data.rate) || HOURLY_RATE;
   const laborPerPassage = heures * personnes * rate;
   const laborTotal = laborPerPassage * nbPassages;
-  // Remise effective : selon la grille d'abonnement (0% si < 4h) ou remise étendue (la plus avantageuse)
+  // Remise effective : alignée V6 RC4 (10–25 % selon fréquence dès 2h)
   const defaultAboDiscount = Math.round(getSubscriptionDiscountRate(subFrequency, 'menage-bureaux', heures) * 100);
   const remisePct = isAbo ? Math.max(remise.abonnement ? defaultAboDiscount : 0, remise.etenduePct) : remise.etenduePct;
   const remiseMontant = Math.round(laborTotal * (remisePct / 100));
   const laborAfterDiscount = laborTotal - remiseMontant;
   const pricePerPassage = Math.round(laborPerPassage * (1 - remisePct / 100));
-  // Brief : les options sont des lignes flat (une seule fois), y compris en abonnement
-  const optionsTotal = optionsPerPassage;
+  // Aligné V6 RC4 : produits (+90 DH HT/passage) et déplacement (+50 DH HT/pers/passage) multipliés par passages
+  const optionsTotal = produitsTotal + torchonsTotal + packTotal + zoneTotal;
   const baseTotal = laborAfterDiscount + optionsTotal;
   const promoMontant = remise.promoCode ? Math.round(laborAfterDiscount * (remise.promoPct / 100)) : 0;
   const total = baseTotal - promoMontant;
@@ -276,10 +280,10 @@ export default function BureauxQuote({ demande, onPrestationsChange }: BureauxQu
       prestations.push({ designation: rLabel, montant: -remiseMontant, isReduction: true });
     }
 
-    if (opts.produits) prestations.push({ designation: `Produits ménagers fournis par l'agence`, montant: OPT_PRODUITS });
-    if (opts.torchons) prestations.push({ designation: `Torchons et serpières (usage unique)`, montant: OPT_TORCHONS });
-    if (opts.pack) prestations.push({ designation: `Pack Intégral (produits + torchons + matériel)`, montant: OPT_PACK });
-    if (opts.zone) prestations.push({ designation: `Zone éloignée (Bouskoura, Dar Bouazza, Mohammédia…)`, montant: OPT_ZONE });
+    if (opts.produits) prestations.push({ designation: isAbo ? `Produits ménagers fournis (${nbPassages} passages × ${OPT_PRODUITS} DH)` : `Produits ménagers fournis par l'agence`, montant: produitsTotal });
+    if (opts.torchons) prestations.push({ designation: isAbo ? `Torchons et serpières (${nbPassages} passages × ${OPT_TORCHONS} DH)` : `Torchons et serpières (usage unique)`, montant: torchonsTotal });
+    if (opts.pack) prestations.push({ designation: `Pack Intégral (produits + torchons + matériel)`, montant: packTotal });
+    if (opts.zone) prestations.push({ designation: (isAbo || personnes > 1) ? `Déplacement zone (${personnes} pers × ${nbPassages} passage${nbPassages > 1 ? 's' : ''} × ${OPT_ZONE} DH)` : `Zone éloignée (+${OPT_ZONE} DH)`, montant: zoneTotal });
 
     onPrestationsChange(prestations, total, {
       nb_heures: heures,
@@ -373,8 +377,8 @@ export default function BureauxQuote({ demande, onPrestationsChange }: BureauxQu
 
       <ResultBar
         detail={isAbo
-          ? `${heures}h × ${personnes} agent(s) × 60 DH × 0,90 (${getCadenceLabel(subFrequency)}) = ${fmt(pricePerPassage)} DH/passage × ${nbPassages}${optionsPerPassage > 0 ? ` + options ${fmt(optionsTotal)} DH` : ""}${promoMontant > 0 ? ` · 1er mois : ${fmt(total1erMois)} DH (promo)` : ""}`
-          : `${heures}h × ${personnes} agent(s) × 60 DH${optionsPerPassage > 0 ? ` + options ${fmt(optionsPerPassage)} DH` : ""}${promoMontant > 0 ? ` − ${fmt(promoMontant)} DH promo` : ""}`}
+          ? `${heures}h × ${personnes} agent(s) × 60 DH × ${(1 - remisePct / 100).toFixed(2).replace('.', ',')} (${getCadenceLabel(subFrequency)}) = ${fmt(pricePerPassage)} DH/passage × ${nbPassages}${optionsTotal > 0 ? ` + options ${fmt(optionsTotal)} DH` : ""}${promoMontant > 0 ? ` · 1er mois : ${fmt(total1erMois)} DH (promo)` : ""}`
+          : `${heures}h × ${personnes} agent(s) × 60 DH${optionsTotal > 0 ? ` + options ${fmt(optionsTotal)} DH` : ""}${promoMontant > 0 ? ` − ${fmt(promoMontant)} DH promo` : ""}`}
         total={`${fmt(total)} DH`} label={isAbo ? "Total mensuel HT" : "Total intervention HT"} />
     </div>
   );

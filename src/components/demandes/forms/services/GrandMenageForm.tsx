@@ -16,7 +16,7 @@ interface GrandMenageFormProps extends FormBlockProps {
 }
 
 export const GrandMenageForm: React.FC<GrandMenageFormProps> = (props) => {
-  const effectiveMinDuree = Math.max(5, props.minDuree || 5);
+  const effectiveMinDuree = Math.max(4, props.minDuree || 4);
 
   React.useEffect(() => {
     if (props.formData?.duree !== undefined && props.formData.duree < effectiveMinDuree) {
