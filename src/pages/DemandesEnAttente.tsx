@@ -23,6 +23,7 @@ import { DynamicServiceForm } from '../components/demandes/forms/DynamicServiceF
 import { MarketingAttributionCard } from '../components/demandes/MarketingAttributionCard';
 import { getStatutPaiementFromMode } from '../utils/paymentRules';
 import { matchesNormalizedPhone } from '../utils/phoneSearch';
+import { V6_SERVICES_BY_SEGMENT, V6_SERVICES_FILTER_LIST, matchesV6ServiceFilter } from '../utils/servicesV6';
 
 const isDevisRequired = (d: Demande | null) => {
   if (!d) return false;
@@ -617,19 +618,11 @@ export default function DemandesEnAttente() {
 
   const SERVICES = {
     particulier: [
-      "Ménage standard",
-      "Grand ménage",
-      "Ménage Air BnB",
-      "Ménage fin de chantier",
-      "Auxiliaire de vie",
-      "Ménage post-sinistre",
+      ...V6_SERVICES_BY_SEGMENT.particulier,
       "Autre service"
     ],
     entreprise: [
-      "Ménage bureaux",
-      "Nettoyage fin de chantier",
-      "Placement & gestion",
-      "Ménage post-sinistre",
+      ...V6_SERVICES_BY_SEGMENT.entreprise,
       "Autre service"
     ]
   };
@@ -650,7 +643,7 @@ export default function DemandesEnAttente() {
           clientName.toLowerCase().includes(search.toLowerCase()) ||
           matchesNormalizedPhone(clientPhone, search);
         const matchesSegment = !segment || d.segment === segment;
-        const matchesService = !prestation || normalizeServiceLabel(d.service) === normalizeServiceLabel(prestation);
+        const matchesService = !prestation || matchesV6ServiceFilter(d.service, prestation);
         let matchesDate = true;
         if (dateDebut || dateFin) {
           const demandeDate = new Date(d.created_at);
@@ -1990,7 +1983,12 @@ export default function DemandesEnAttente() {
 
         <select className="filter-select" value={prestation} onChange={(e) => setPrestation(e.target.value)}>
           <option value="">Toutes les prestations</option>
-          {Array.from(new Set([...SERVICES.particulier, ...SERVICES.entreprise])).map(s => (
+          {(segment === 'particulier'
+            ? V6_SERVICES_BY_SEGMENT.particulier
+            : segment === 'entreprise'
+              ? V6_SERVICES_BY_SEGMENT.entreprise
+              : V6_SERVICES_FILTER_LIST
+          ).map(s => (
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
@@ -2117,7 +2115,15 @@ export default function DemandesEnAttente() {
                           <div className="detail-item" style={{ gridColumn: 'span 2' }}>
                             <span className="detail-label">Grand Ménage intégré :</span>
                             <span className="detail-value font-semibold text-teal-700">
-                              Oui — {d.formulaire_data?.grand_people || 2} interv. × {d.formulaire_data?.grand_hours || 5}h ({d.formulaire_data?.grand_months === 'first_only' ? '1er mois uniquement' : 'récurrent'})
+                              Oui — {d.formulaire_data?.grand_people || 2} interv. × {d.formulaire_data?.grand_hours || 4}h ({
+                                d.formulaire_data?.grand_months === 'first_only'
+                                  ? '1er mois uniquement'
+                                  : d.formulaire_data?.grand_months === 'current'
+                                    ? 'mois en cours'
+                                    : d.formulaire_data?.grand_months === 'next'
+                                      ? 'mois suivant'
+                                      : 'récurrent'
+                              })
                             </span>
                           </div>
                         )}

@@ -13,6 +13,7 @@ import {
   User as UserIcon, MessageSquare, UserPlus, Slash, Trash2, XCircle, Save, History, Clock
 } from 'lucide-react';
 import StickyHorizontalScrollbar from '../components/common/StickyHorizontalScrollbar';
+import { V6_SERVICES_BY_SEGMENT } from '../utils/servicesV6';
 
 interface LatestDemande {
   id: number;
@@ -77,20 +78,8 @@ const TABS = [
 ];
 
 const SERVICES_LIST = {
-  particulier: [
-    "Ménage standard",
-    "Grand ménage",
-    "Ménage Air BnB",
-    "Ménage fin de chantier",
-    "Auxiliaire de vie",
-    "Ménage post-sinistre"
-  ],
-  entreprise: [
-    "Ménage bureaux",
-    "Nettoyage fin de chantier",
-    "Placement & gestion",
-    "Ménage post-sinistre"
-  ]
+  particulier: [...V6_SERVICES_BY_SEGMENT.particulier],
+  entreprise: [...V6_SERVICES_BY_SEGMENT.entreprise]
 };
 
 // ── Inline styles for filter items ──────────────────────────────────────────

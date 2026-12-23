@@ -232,16 +232,16 @@ const servicesBySegment: Record<'Particulier' | 'Entreprise', string[]> = {
   Particulier: [
     'Ménage standard',
     'Grand ménage',
-    'Ménage Air BnB',
+    'Ménage Airbnb',
     'Ménage fin de chantier',
-    'Auxiliaire de vie',
     'Ménage post-sinistre',
   ],
   Entreprise: [
-    'Ménage bureaux',
-    'Nettoyage fin de chantier',
-    'Placement & gestion',
+    'Ménage de bureaux',
+    'Ménage fin de chantier',
     'Ménage post-sinistre',
+    'Gestion RH',
+    'Gestion 360°',
   ],
 };
 

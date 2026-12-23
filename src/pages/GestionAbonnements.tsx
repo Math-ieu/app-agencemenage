@@ -17,6 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuthStore } from '../store/auth';
 import { checkPermission, hasPermission } from '../utils/permissions';
 import { emitFinanceSync, useFinanceSync } from '../utils/paymentSync';
+import { matchesV6ServiceFilter } from '../utils/servicesV6';
 import './GestionAbonnements.css';
 
 interface SubscriptionRow {
@@ -579,21 +580,20 @@ export default function GestionAbonnements() {
     });
   }, [demandes, todayStr, targetMonthDate, targetMonthPrefix, confirmedPaymentIds]);
 
-  // Dynamic filter lists for Services, Commercials, Villes
+  // Dynamic filter lists for Services, Commercials, Villes (aligné V6 RC4)
   const ALL_SERVICE_OPTIONS = useMemo(() => {
     const baseServices = [
       "Ménage standard",
       "Grand ménage",
-      "Ménage bureaux",
-      "Ménage Air BnB",
+      "Ménage de bureaux",
+      "Ménage Airbnb",
       "Ménage fin de chantier",
-      "Auxiliaire de vie",
-      "Placement & gestion",
-      "Ménage post-sinistre"
+      "Ménage post-sinistre",
+      "Gestion RH",
+      "Gestion 360°"
     ];
-    const dynamicServices = subscriptionRows.map(r => r.serviceType).filter(Boolean);
-    return Array.from(new Set([...baseServices, ...dynamicServices]));
-  }, [subscriptionRows]);
+    return baseServices;
+  }, []);
 
   const ALL_COMMERCIAL_OPTIONS = useMemo(() => {
     const dynamicComms = subscriptionRows
@@ -622,8 +622,8 @@ export default function GestionAbonnements() {
       if (dateAu && row.dateDebut && row.dateDebut > dateAu) {
         return false;
       }
-      // Service filter
-      if (serviceFilter !== 'tous' && row.serviceType.toLowerCase() !== serviceFilter.toLowerCase()) {
+      // Service filter (correspondance canonique V6 + variantes historiques)
+      if (serviceFilter !== 'tous' && !matchesV6ServiceFilter(row.serviceType, serviceFilter)) {
         return false;
       }
       // Commercial filter

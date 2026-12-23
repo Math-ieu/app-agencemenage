@@ -13,6 +13,7 @@ import { useToastStore } from '../store/toast';
 import { useAuthStore } from '../store/auth';
 import { encodeId } from '../utils/obfuscation';
 import { getVilleOptions } from '../utils/pricing';
+import { V6_SERVICES_BY_SEGMENT, V6_SERVICES_FILTER_LIST, matchesV6ServiceFilter } from '../utils/servicesV6';
 import { checkPermission, hasPermission, hasPermissionWithContext, AIRBNB_PERMISSIONS } from '../utils/permissions';
 import { CommandeAirbnb, TdbInterventionsResponse, SuggestionIntervenante } from '../types/airbnb';
 import {
@@ -272,23 +273,6 @@ const getClientKey = (demande: Demande): string => {
 };
 
 
-
-const SERVICES_LIST = {
-  particulier: [
-    "Ménage standard",
-    "Grand ménage",
-    "Ménage Air BnB",
-    "Ménage fin de chantier",
-    "Auxiliaire de vie",
-    "Ménage post-sinistre"
-  ],
-  entreprise: [
-    "Ménage bureaux",
-    "Nettoyage fin de chantier",
-    "Placement & gestion",
-    "Ménage post-sinistre"
-  ]
-};
 
 const getGesteMessage = (geste: any) => {
   if (!geste) return null;
@@ -3144,7 +3128,7 @@ export default function Dashboard() {
       }
 
       // Filtre Prestation
-      if (prestationFilter !== 'toutes' && d.service !== prestationFilter) return false;
+      if (prestationFilter !== 'toutes' && !matchesV6ServiceFilter(d.service, prestationFilter)) return false;
 
       // Filtre Date
       if (dateRange.start || dateRange.end) {
@@ -3287,7 +3271,12 @@ export default function Dashboard() {
 
         <select className="filter-select" value={prestationFilter} onChange={(e) => setPrestationFilter(e.target.value)}>
           <option value="toutes">Toutes les prestations</option>
-          {Array.from(new Set([...SERVICES_LIST.particulier, ...SERVICES_LIST.entreprise])).map(s => (
+          {(serviceFilter === 'spp'
+            ? V6_SERVICES_BY_SEGMENT.particulier
+            : serviceFilter === 'spe'
+              ? V6_SERVICES_BY_SEGMENT.entreprise
+              : V6_SERVICES_FILTER_LIST
+          ).map(s => (
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
