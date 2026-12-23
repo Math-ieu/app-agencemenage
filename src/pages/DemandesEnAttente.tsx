@@ -391,7 +391,7 @@ export default function DemandesEnAttente() {
   const [commerciaux, setCommerciaux] = useState<any[]>([]);
   const [showAssignmentModal, setShowAssignmentModal] = useState<number | null>(null);
 
-  const [showPreviewModal, setShowPreviewModal] = useState<{ url: string, type: 'devis' | 'png', name: string, demandeId: number, mediaUrl?: string } | null>(null);
+  const [showPreviewModal, setShowPreviewModal] = useState<{ url: string, type: 'devis' | 'png', name: string, demandeId: number, mediaUrl?: string, isReadOnlyDraft?: boolean } | null>(null);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
 
   const selectedServiceKey = normalizeServiceLabel(selectedService);
@@ -529,22 +529,45 @@ export default function DemandesEnAttente() {
     }
   };
 
-  const handlePreviewDocument = async (demande: Demande, type: 'devis' | 'png') => {
+  const handlePreviewDocument = async (
+    demande: Demande,
+    type: 'devis' | 'png',
+    options?: { readOnlyPreview?: boolean }
+  ) => {
+    const readOnlyPreview = Boolean(options?.readOnlyPreview);
     try {
-      // 1. Sauvegarder explicitement les données actuelles (dont le devis enrichi) avant génération et rafraîchissement
-      const payload: any = {
-        formulaire_data: demande.formulaire_data
-      };
-      if (demande.prix !== undefined) payload.prix = demande.prix;
-      if (demande.nb_heures !== undefined) payload.nb_heures = demande.nb_heures;
-      if (demande.nb_intervenants !== undefined) payload.nb_intervenants = demande.nb_intervenants;
-      if (demande.frequency !== undefined) payload.frequency = demande.frequency;
-      if (demande.frequency_label !== undefined) payload.frequency_label = demande.frequency_label;
-      if (demande.service !== undefined) payload.service = demande.service;
-      if (demande.mode_paiement !== undefined) payload.mode_paiement = demande.mode_paiement;
-      if (demande.statut_paiement !== undefined) payload.statut_paiement = demande.statut_paiement;
-      if (demande.avance_paiement !== undefined) payload.avance_paiement = demande.avance_paiement;
-      await updateDemande(demande.id, payload);
+      // CRM-PREV : un aperçu depuis la modale d'édition ne doit JAMAIS enregistrer (0 PATCH / 0 upload)
+      if (readOnlyPreview && type === 'devis') {
+        addToast('Génération de l\'aperçu du devis (sans enregistrement)...', 'info');
+        const { blob, name } = await generateDevisPdf(demande);
+        const blobUrl = URL.createObjectURL(blob);
+        setShowPreviewModal({
+          url: blobUrl,
+          type: 'devis',
+          name,
+          demandeId: demande.id,
+          isReadOnlyDraft: true,
+        });
+        addToast('Aperçu prêt (aucune modification enregistrée)', 'success');
+        return;
+      }
+
+      if (!readOnlyPreview) {
+        // Sauvegarde explicite uniquement hors aperçu lecture seule (ex. depuis la section Devis dédiée)
+        const payload: any = {
+          formulaire_data: demande.formulaire_data
+        };
+        if (demande.prix !== undefined) payload.prix = demande.prix;
+        if (demande.nb_heures !== undefined) payload.nb_heures = demande.nb_heures;
+        if (demande.nb_intervenants !== undefined) payload.nb_intervenants = demande.nb_intervenants;
+        if (demande.frequency !== undefined) payload.frequency = demande.frequency;
+        if (demande.frequency_label !== undefined) payload.frequency_label = demande.frequency_label;
+        if (demande.service !== undefined) payload.service = demande.service;
+        if (demande.mode_paiement !== undefined) payload.mode_paiement = demande.mode_paiement;
+        if (demande.statut_paiement !== undefined) payload.statut_paiement = demande.statut_paiement;
+        if (demande.avance_paiement !== undefined) payload.avance_paiement = demande.avance_paiement;
+        await updateDemande(demande.id, payload);
+      }
 
       if (type === 'devis') {
         addToast('Génération du devis côté frontend...', 'info');
@@ -577,12 +600,15 @@ export default function DemandesEnAttente() {
           type: 'png', 
           name: doc.nom, 
           demandeId: demande.id,
-          mediaUrl 
+          mediaUrl,
+          isReadOnlyDraft: readOnlyPreview,
         });
       }
 
-      fetchDemandes();
-      addToast('Aperçu prêt', 'success');
+      if (!readOnlyPreview) {
+        fetchDemandes();
+      }
+      addToast(readOnlyPreview ? 'Aperçu prêt (aucune modification enregistrée)' : 'Aperçu prêt', 'success');
     } catch (error) {
       console.error(error);
       addToast('Erreur lors de la génération', 'error');
@@ -3125,7 +3151,7 @@ export default function DemandesEnAttente() {
                   <button className="btn transition-all flex items-center gap-2" style={{ backgroundColor: '#f1f5f9', color: '#0f766e', fontWeight: 500, padding: '8px 16px', borderRadius: '4px', border: 'none' }} type="button" onClick={() => {
                     if (editingDemande) {
                       const updated = getUpdatedDemandeFromForm(editingDemande);
-                      handlePreviewDocument(updated, isDevisRequired(updated) ? 'devis' : 'png');
+                      handlePreviewDocument(updated, isDevisRequired(updated) ? 'devis' : 'png', { readOnlyPreview: true });
                     }
                   }}>
                     <Eye size={16} /> Aperçu du {isDevisRequired(editingDemande) ? 'Devis' : 'Récapitulatif'}
@@ -3168,22 +3194,31 @@ export default function DemandesEnAttente() {
               )}
             </div>
 
-            <div className="modal-footer border-t-0 pt-0 mt-6 bg-white flex justify-center sm:justify-end gap-3 flex-wrap">
+            <div className="modal-footer border-t-0 pt-0 mt-6 bg-white flex justify-center sm:justify-between items-center gap-3 flex-wrap">
+              {showPreviewModal.isReadOnlyDraft ? (
+                <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
+                  Aperçu lecture seule (non enregistré) — cliquez sur « Enregistrer » dans la fiche pour sauvegarder.
+                </span>
+              ) : <span />}
+              <div className="flex justify-center sm:justify-end gap-3 flex-wrap">
               <button className="btn transition-all" style={{ border: '1px solid #e2e8f0', backgroundColor: 'transparent', color: '#475569', fontWeight: 500, padding: '10px 24px', borderRadius: '6px' }} onClick={() => setShowPreviewModal(null)}>
                 Fermer
               </button>
               <a href={showPreviewModal.url} download={showPreviewModal.name} target="_blank" rel="noreferrer" className="btn transition-all flex items-center gap-2" style={{ backgroundColor: '#f1f5f9', color: '#0f766e', fontWeight: 500, padding: '10px 24px', borderRadius: '6px', border: 'none' }}>
                 <Download size={18} /> Télécharger
               </a>
-              <button
-                className="btn transition-all flex items-center gap-2"
-                style={{ backgroundColor: '#0f766e', color: 'white', fontWeight: 500, padding: '10px 24px', borderRadius: '6px', border: 'none', opacity: sendingWhatsApp ? 0.7 : 1 }}
-                onClick={handleSendWhatsApp}
-                disabled={sendingWhatsApp}
-              >
-                {sendingWhatsApp ? <RefreshCw size={18} className="animate-spin" /> : <Send size={18} />}
-                {sendingWhatsApp ? 'Envoi...' : 'Envoyer au client'}
-              </button>
+              {!showPreviewModal.isReadOnlyDraft && (
+                <button
+                  className="btn transition-all flex items-center gap-2"
+                  style={{ backgroundColor: '#0f766e', color: 'white', fontWeight: 500, padding: '10px 24px', borderRadius: '6px', border: 'none', opacity: sendingWhatsApp ? 0.7 : 1 }}
+                  onClick={handleSendWhatsApp}
+                  disabled={sendingWhatsApp}
+                >
+                  {sendingWhatsApp ? <RefreshCw size={18} className="animate-spin" /> : <Send size={18} />}
+                  {sendingWhatsApp ? 'Envoi...' : 'Envoyer au client'}
+                </button>
+              )}
+              </div>
             </div>
           </div>
         </div>

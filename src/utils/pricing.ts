@@ -82,15 +82,12 @@ export const calculateSurchargeMultiplier = (
  * 1 fois par mois: 10%
  * 2 fois par mois: 10%
  *
- * Specific exception for Ménage bureau:
- * Only the 10% discount is subject to the restriction (< 4h => 0%).
- * The 10% discount is applied starting from 4 hours of cleaning.
- * Higher discounts (15%, 20%, 25%) are applied normally.
+ * Aligné V6 RC4 (CRM-CALC) : Ménage Bureaux applique également 10% dès 1x/semaine (y compris 2h).
  */
 export const getSubscriptionDiscountRate = (
     subFrequency?: string,
-    service?: string,
-    duration?: number
+    _service?: string,
+    _duration?: number
 ): number => {
     if (!subFrequency) return 0.10;
 
@@ -113,16 +110,6 @@ export const getSubscriptionDiscountRate = (
     } else if (val.includes('1fois') || val.includes('1/sem') || val.includes('hebdo')) {
         // 1 fois par semaine => 10%
         rate = 0.10;
-    }
-
-    // Règle spécifique Ménage bureau : seule la réduction de 10% nécessite au moins 4h de ménage (non appliquée si < 4h)
-    const isBureau = service && (
-        service.toLowerCase().includes('bureau') ||
-        service.toLowerCase().includes('bureaux')
-    );
-
-    if (isBureau && rate === 0.10 && duration !== undefined && duration < 4) {
-        return 0;
     }
 
     return rate;
@@ -341,17 +328,18 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
 
     let visitsPerWeek = 1;
     if (isSubscription && !isOneShot) {
-        if (frequence.includes('1/sem')) visitsPerWeek = 1;
-        else if (frequence.includes('2/sem')) visitsPerWeek = 2;
-        else if (frequence.includes('3/sem')) visitsPerWeek = 3;
-        else if (frequence.includes('4/sem')) visitsPerWeek = 4;
-        else if (frequence.includes('5/sem')) visitsPerWeek = 5;
-        else if (frequence.includes('6/sem')) visitsPerWeek = 6;
-        else if (frequence.includes('7/sem')) visitsPerWeek = 7;
-        else if (frequence.includes('1/mois')) visitsPerWeek = 0.25;
-        else if (frequence.includes('2/mois')) visitsPerWeek = 0.5;
-        else if (frequence.includes('3/mois')) visitsPerWeek = 0.75;
-        else if (frequence.includes('4/mois')) visitsPerWeek = 1;
+        const freqNorm = frequence.toLowerCase().replace(/\s+/g, '').replace(/_/g, '');
+        if (freqNorm.includes('7/sem') || freqNorm.includes('7foisparsemaine') || freqNorm.includes('7fois/sem')) visitsPerWeek = 7;
+        else if (freqNorm.includes('6/sem') || freqNorm.includes('6foisparsemaine') || freqNorm.includes('6fois/sem')) visitsPerWeek = 6;
+        else if (freqNorm.includes('5/sem') || freqNorm.includes('5foisparsemaine') || freqNorm.includes('5fois/sem')) visitsPerWeek = 5;
+        else if (freqNorm.includes('4/sem') || freqNorm.includes('4foisparsemaine') || freqNorm.includes('4fois/sem')) visitsPerWeek = 4;
+        else if (freqNorm.includes('3/sem') || freqNorm.includes('3foisparsemaine') || freqNorm.includes('3fois/sem')) visitsPerWeek = 3;
+        else if (freqNorm.includes('2/sem') || freqNorm.includes('2foisparsemaine') || freqNorm.includes('2fois/sem')) visitsPerWeek = 2;
+        else if (freqNorm.includes('1/sem') || freqNorm.includes('1foisparsemaine') || freqNorm.includes('1fois/sem') || freqNorm.includes('hebdo')) visitsPerWeek = 1;
+        else if (freqNorm.includes('1/mois') || freqNorm.includes('1foisparmois')) visitsPerWeek = 0.25;
+        else if (freqNorm.includes('2/mois') || freqNorm.includes('2foisparmois') || freqNorm.includes('bihebdomadaire')) visitsPerWeek = 0.5;
+        else if (freqNorm.includes('3/mois') || freqNorm.includes('3foisparmois')) visitsPerWeek = 0.75;
+        else if (freqNorm.includes('4/mois') || freqNorm.includes('4foisparmois')) visitsPerWeek = 1;
     }
 
     let dynamicPassages = 0;
@@ -460,8 +448,9 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
                 : (typeof input.transport_total === 'number'
                     ? input.transport_total
                     : numPassages * effPeople * travelFeePerInterv);
-            // Options en ligne flat (une seule fois), conformément au brief
-            return Math.round(laborMonthly - discountAmount + optionsPerVisit + travelTotal);
+            // Aligné V6 RC4 (CRM-CALC) : en Ménage Bureaux, les produits (+90 DH HT) sont facturés par passage (identique au site)
+            const optionsTotal = optionsPerVisit * numPassages;
+            return Math.round(laborMonthly - discountAmount + optionsTotal + travelTotal);
         } else {
             const travelTotal = input.price_excludes_travel
                 ? 0
