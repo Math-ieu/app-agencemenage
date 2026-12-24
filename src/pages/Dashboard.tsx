@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 
 import { Demande, User } from '../types';
-import { getDemandes, updateDemande, annulerDemande, confirmerCAO, getUsers, affecterDemande, affecterOperations, generateDocument, fetchSecureDocBlob, deleteDemande, sendWhatsApp, getAuditLogs, getAgents, sendProfilToDemande, removeProfilFromDemande, uploadDocument, getDemande, syncPrestationWorkflow, confirmerFinPrestation, ajouterHeuresSupplementaires } from '../api/client';
+import { getDemandes, updateDemande, annulerDemande, confirmerCAO, getUsers, affecterDemande, affecterOperations, generateDocument, fetchSecureDocBlob, deleteDemande, sendWhatsApp, getAuditLogs, getAgents, sendProfilToDemande, removeProfilFromDemande, getDemande, syncPrestationWorkflow, confirmerFinPrestation, ajouterHeuresSupplementaires } from '../api/client';
 import { useToastStore } from '../store/toast';
 import { useAuthStore } from '../store/auth';
 import { encodeId } from '../utils/obfuscation';
@@ -443,7 +443,7 @@ export default function Dashboard() {
   const isPlacementGestionService = exactEditServiceNormalized.includes('placement & gestion') || exactEditServiceNormalized.includes('placement et gestion') || exactEditServiceNormalized.includes('placement');
   const minDuree = isGrandMenageService ? 4 : (isPostDemenagementService || isFinChantierService) ? 4 : isMenageBureauxService ? (editFormData.frequence === 'une fois' ? 4 : 2) : isMenageAirBnBService ? 2 : 3;
 
-  const [showPreviewModal, setShowPreviewModal] = useState<{ url: string, type: 'devis' | 'png' | 'facture', name: string, demandeId: number } | null>(null);
+  const [showPreviewModal, setShowPreviewModal] = useState<{ url: string, type: 'devis' | 'png' | 'facture', name: string, demandeId: number, isReadOnlyDraft?: boolean } | null>(null);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
 
   const navigate = useNavigate();
@@ -759,18 +759,19 @@ export default function Dashboard() {
     try {
       const typeLabel = type === 'devis' ? 'du devis' : (type === 'facture' ? 'de la facture' : 'du récapitulatif');
       if (type === 'devis') {
-        addToast('Génération du devis côté frontend...', 'info');
+        // CRM-PREV : aperçu devis 100 % en mémoire, sans enregistrement ni upload serveur
+        addToast('Génération de l\'aperçu du devis (sans enregistrement)...', 'info');
         const { blob, name } = await generateDevisPdf(selectedDemande);
-        const uploadResponse = await uploadDocument(selectedDemande.id, blob, 'devis', name);
-        const doc = uploadResponse.data;
-
-        let blobUrl = URL.createObjectURL(blob);
-        if (doc?.download_url) {
-          const secure = await fetchSecureDocBlob(doc.download_url);
-          blobUrl = secure.blobUrl;
-        }
-
-        setShowPreviewModal({ url: blobUrl, type, name: doc?.nom || name, demandeId: selectedDemande.id });
+        const blobUrl = URL.createObjectURL(blob);
+        setShowPreviewModal({
+          url: blobUrl,
+          type,
+          name,
+          demandeId: selectedDemande.id,
+          isReadOnlyDraft: true,
+        });
+        addToast('Aperçu prêt (aucune modification enregistrée)', 'success');
+        return;
       } else {
         addToast(`Génération ${typeLabel} sur le serveur...`, 'info');
         const response = await generateDocument(selectedDemande.id, type);
@@ -7480,22 +7481,31 @@ export default function Dashboard() {
               )}
             </div>
 
-            <div className="modal-footer border-t-0 pt-0 mt-6 bg-white flex justify-center sm:justify-end gap-3 flex-wrap">
+            <div className="modal-footer border-t-0 pt-0 mt-6 bg-white flex justify-center sm:justify-between items-center gap-3 flex-wrap">
+              {showPreviewModal.isReadOnlyDraft ? (
+                <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
+                  Aperçu lecture seule (non enregistré) — cliquez sur « Enregistrer » dans la fiche pour sauvegarder.
+                </span>
+              ) : <span />}
+              <div className="flex justify-center sm:justify-end gap-3 flex-wrap">
               <button className="btn transition-all" style={{ border: '1px solid #e2e8f0', backgroundColor: 'transparent', color: '#475569', fontWeight: 500, padding: '10px 24px', borderRadius: '6px' }} onClick={() => setShowPreviewModal(null)}>
                 Fermer
               </button>
               <a href={showPreviewModal.url} download={showPreviewModal.name} target="_blank" rel="noreferrer" className="btn transition-all flex items-center gap-2" style={{ backgroundColor: '#f1f5f9', color: '#0f766e', fontWeight: 500, padding: '10px 24px', borderRadius: '6px', border: 'none' }}>
                 <Download size={18} /> Télécharger
               </a>
-              <button
-                className="btn transition-all flex items-center gap-2"
-                style={{ backgroundColor: '#0f766e', color: 'white', fontWeight: 500, padding: '10px 24px', borderRadius: '6px', border: 'none', opacity: sendingWhatsApp ? 0.7 : 1 }}
-                onClick={handleSendWhatsApp}
-                disabled={sendingWhatsApp}
-              >
-                {sendingWhatsApp ? <RefreshCw size={18} className="animate-spin" /> : <Send size={18} />}
-                {sendingWhatsApp ? 'Envoi...' : 'Envoyer au client'}
-              </button>
+              {!showPreviewModal.isReadOnlyDraft && (
+                <button
+                  className="btn transition-all flex items-center gap-2"
+                  style={{ backgroundColor: '#0f766e', color: 'white', fontWeight: 500, padding: '10px 24px', borderRadius: '6px', border: 'none', opacity: sendingWhatsApp ? 0.7 : 1 }}
+                  onClick={handleSendWhatsApp}
+                  disabled={sendingWhatsApp}
+                >
+                  {sendingWhatsApp ? <RefreshCw size={18} className="animate-spin" /> : <Send size={18} />}
+                  {sendingWhatsApp ? 'Envoi...' : 'Envoyer au client'}
+                </button>
+              )}
+              </div>
             </div>
           </div>
         </div>

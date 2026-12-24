@@ -535,9 +535,9 @@ export default function DemandesEnAttente() {
     type: 'devis' | 'png',
     options?: { readOnlyPreview?: boolean }
   ) => {
-    const readOnlyPreview = Boolean(options?.readOnlyPreview);
+    // CRM-PREV : par défaut, tout aperçu est strictement lecture seule (0 PATCH / 0 upload)
+    const readOnlyPreview = options?.readOnlyPreview !== false;
     try {
-      // CRM-PREV : un aperçu depuis la modale d'édition ne doit JAMAIS enregistrer (0 PATCH / 0 upload)
       if (readOnlyPreview && type === 'devis') {
         addToast('Génération de l\'aperçu du devis (sans enregistrement)...', 'info');
         const { blob, name } = await generateDevisPdf(demande);
@@ -2324,7 +2324,7 @@ export default function DemandesEnAttente() {
                         <div className="accordion-content" style={{ display: 'block' }}>
                           <QuoteSection 
                             demande={d} 
-                            onPreview={handlePreviewDocument}
+                            onPreview={(dem, t) => handlePreviewDocument(dem, t, { readOnlyPreview: true })}
                             onSend={handleDirectSendWhatsApp}
                             onUpdateDemandeData={handleQuoteUpdate}
                           />
@@ -2560,7 +2560,7 @@ export default function DemandesEnAttente() {
                         <div className="accordion-content" style={{ display: 'block' }}>
                           <QuoteSection 
                             demande={d} 
-                            onPreview={handlePreviewDocument}
+                            onPreview={(dem, t) => handlePreviewDocument(dem, t, { readOnlyPreview: true })}
                             onSend={handleDirectSendWhatsApp}
                             onUpdateDemandeData={handleQuoteUpdate}
                           />
