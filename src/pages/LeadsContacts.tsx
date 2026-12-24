@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ClipboardList,
   ExternalLink,
+  FileText,
   Inbox,
   Info,
   Loader2,
@@ -1007,6 +1008,71 @@ export default function LeadsContacts() {
                     <div className="lm-quote">
                       <div className="lm-quote-label">Message du prospect</div>
                       <p className="lm-quote-text">{lead.notes}</p>
+                    </div>
+                  )}
+
+                  {Array.isArray(lead.private_attachments) && lead.private_attachments.length > 0 && (
+                    <div className="lm-quote" style={{ marginTop: 12 }}>
+                      <div className="lm-quote-label">
+                        Pièces jointes privées ({lead.private_attachments.length})
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                        {lead.private_attachments.map((att) => (
+                          <div
+                            key={att.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              padding: '8px 12px',
+                              borderRadius: 8,
+                              background: '#f8fafc',
+                              border: '1px solid #e2e8f0',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                              <FileText size={16} style={{ color: '#0f766e', flexShrink: 0 }} />
+                              <div style={{ minWidth: 0 }}>
+                                <div
+                                  style={{
+                                    fontSize: 13,
+                                    fontWeight: 600,
+                                    color: '#0f172a',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                  title={att.original_name}
+                                >
+                                  {att.original_name}
+                                </div>
+                                <div style={{ fontSize: 11, color: '#64748b' }}>
+                                  {att.size_bytes >= 1024 * 1024
+                                    ? `${(att.size_bytes / (1024 * 1024)).toFixed(2)} Mo`
+                                    : `${Math.max(1, Math.round(att.size_bytes / 1024))} Ko`}
+                                  {' · '}
+                                  {att.mime_type}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/attachments/${att.id}`)}
+                              className="lm-chip"
+                              style={{
+                                background: '#0f766e',
+                                color: '#ffffff',
+                                border: 'none',
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <ExternalLink size={13} /> Consulter
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 

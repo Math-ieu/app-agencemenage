@@ -142,7 +142,9 @@ apiClient.interceptors.response.use(
         }
         if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !isRedirectingToLogin) {
           isRedirectingToLogin = true;
-          window.location.href = '/login';
+          const nextPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+          window.location.href =
+            nextPath && nextPath !== '/' ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
         }
         return Promise.reject(err);
       } finally {

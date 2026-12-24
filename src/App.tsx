@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './store/auth';
 import { getRolesPermissions } from './api/client';
 import {
@@ -39,6 +39,7 @@ import ArticleForm from './components/blog/ArticleForm';
 import MoteurDevis from './pages/MoteurDevis';
 import DevisList from './pages/devis/DevisList';
 import DevisNouveau from './pages/devis/DevisNouveau';
+import PrivateAttachmentViewer from './pages/PrivateAttachmentViewer';
 
 // Airbnb Module
 import AirbnbLayout from './pages/airbnb/AirbnbLayout';
@@ -66,7 +67,12 @@ const getHomeRouteForUser = (user: User | null): string => {
 // Navigation guard function
 const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
   const { isAuthenticated } = useAuthStore();
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (!isAuthenticated) {
+    const nextPath = `${location.pathname}${location.search}${location.hash}`;
+    const target = nextPath && nextPath !== '/' ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
+    return <Navigate to={target} replace />;
+  }
   return children;
 };
 
@@ -249,6 +255,7 @@ export default function App() {
           <Route path="dashboard" element={<HomeIndexRoute />} />
           <Route path="demandes" element={<PermissionRoute permission="consulter_demandes"><DemandesEnAttente /></PermissionRoute>} />
           <Route path="leads" element={<PermissionRoute permission="consulter_demandes"><LeadsContacts /></PermissionRoute>} />
+          <Route path="attachments/:attachmentId" element={<PrivateAttachmentViewer />} />
           <Route path="clients/:id" element={<PermissionRoute permission="consulter_clients"><ClientDetails /></PermissionRoute>} />
           <Route path="clients" element={<PermissionRoute permission="consulter_clients"><Clients /></PermissionRoute>} />
           <Route path="profils/:id" element={<PermissionRoute permission="consulter_agents"><ProfilDetails /></PermissionRoute>} />

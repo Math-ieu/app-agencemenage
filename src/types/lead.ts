@@ -55,8 +55,21 @@ export interface ContactLead {
   consent_withdrawn_at?: string | null;
   closed_at?: string | null;
   retention_delete_after?: string | null;
+  private_attachments?: PrivateAttachmentItem[];
   created_at: string;
   updated_at: string;
+}
+
+export interface PrivateAttachmentItem {
+  id: string;
+  form_type: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  scan_status: string;
+  expires_at: string;
+  created_at: string;
+  download_path: string;
 }
 
 export interface ContactLeadConvertResponse {

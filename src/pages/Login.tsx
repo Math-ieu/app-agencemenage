@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../store/auth';
 import { login, forgotPassword, resetPassword } from '../api/client';
 import { Eye, EyeOff, Loader2, Mail, User, Lock, ArrowRight, X } from 'lucide-react';
@@ -28,6 +28,7 @@ export default function LoginPage() {
 
   const { setAuth } = useAuthStore();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +37,13 @@ export default function LoginPage() {
     try {
       const { data } = await login(loginVal, password, rememberMe);
       setAuth(data.user);
-      
+
+      const nextParam = (searchParams.get('next') || '').trim();
+      if (nextParam.startsWith('/') && !nextParam.startsWith('//') && !nextParam.startsWith('/login')) {
+        navigate(nextParam, { replace: true });
+        return;
+      }
+
       const role = normalizeRole(data.user?.role);
       if (role === 'runner') {
         navigate('/runner');
