@@ -1351,7 +1351,7 @@ export default function LeadsContacts() {
                       }}
                     >
                       <Trash2 size={13} />
-                      Effacement CNDP (CNDP-14)
+                      Effacement CNDP
                     </button>
                   </div>
                 )}
