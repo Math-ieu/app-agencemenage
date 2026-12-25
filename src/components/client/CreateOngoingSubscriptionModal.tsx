@@ -25,14 +25,17 @@ const SERVICES_CONFIG = {
   particulier: [
     "Ménage standard",
     "Grand ménage",
-    "Ménage Air BnB",
-    "Auxiliaire de vie",
+    "Ménage Airbnb",
+    "Ménage fin de chantier",
+    "Ménage post-sinistre",
     "Autre service"
   ],
   entreprise: [
-    "Ménage bureaux",
-    "Nettoyage fin de chantier",
-    "Placement & gestion",
+    "Ménage de bureaux",
+    "Ménage fin de chantier",
+    "Ménage post-sinistre",
+    "Gestion RH",
+    "Gestion 360°",
     "Autre service"
   ]
 };

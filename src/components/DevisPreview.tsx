@@ -164,7 +164,7 @@ export const DevisPreview: React.FC<DevisPreviewProps> = ({ demande }) => {
                 )}
                 {data.torchons && (
                   <tr className="border-b border-slate-50 text-slate-600">
-                    <td className="py-3 px-4">Kit Torchons et serpillères</td>
+                    <td className="py-3 px-4">Kit Torchons et serpillières</td>
                     <td className="py-3 px-4 text-center">1</td>
                     <td className="py-3 px-4 text-right">40</td>
                     <td className="py-3 px-4 text-right font-semibold">40</td>

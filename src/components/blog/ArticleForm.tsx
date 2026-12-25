@@ -18,11 +18,16 @@ const generateSlug = (title) =>
     .replace(/\s+/g, "-");
 
 const SERVICES = [
-  "Menage standard", "Grand Menage", "Menage Airbnb",
-  "Menage fin de chantier",
-  "Auxiliaire de vie / Garde malade", "Menage Post-sinistre",
-  "Menages bureaux", "Placement & Gestion",
-  "Nettoyage Fin de chantier (Entreprise)", "Menage Post-sinistre (Entreprise)",
+  "Ménage standard",
+  "Grand ménage",
+  "Ménage Airbnb",
+  "Ménage fin de chantier",
+  "Ménage post-sinistre",
+  "Ménage de bureaux",
+  "Ménage fin de chantier (Entreprise)",
+  "Ménage post-sinistre (Entreprise)",
+  "Gestion RH",
+  "Gestion 360°",
 ];
 
 const CATEGORIES = [

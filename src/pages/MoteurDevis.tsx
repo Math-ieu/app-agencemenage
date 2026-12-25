@@ -126,7 +126,7 @@ function AirbnbCalc() {
       </div>
 
       <OptRow label="Vidéo avant / après" note="Preuve filmée de l'état du logement" price="+10 DH" checked={videoApres} onChange={setVideoApres} />
-      <OptRow label="Mise à disposition du matériel" note="Produits, torchons et serpillère fournis" price="+29 DH" checked={materielFourni} onChange={setMaterielFourni} />
+      <OptRow label="Mise à disposition du matériel" note="Produits, torchons et serpillière fournis" price="+29 DH" checked={materielFourni} onChange={setMaterielFourni} />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", marginBottom: 8, borderTop: "1px dashed var(--c-bord)", paddingTop: 8 }}>
         <span style={{ fontSize: 11, fontWeight: 600 }}>Sets de linge (Casablanca — +50 DH/set)</span>
@@ -467,7 +467,7 @@ function BureauxCalc() {
               lineHeight: "1.6",
               color: "#2E7D32"
             }}>
-              Sans produit de ménage et serpillères fournis.<br />
+              Sans produit de ménage et serpillières fournis.<br />
               L'intervenant fera le ménage avec vos produits.
             </div>
           ) : (
@@ -708,7 +708,7 @@ const TABS = [
   { id: "auxvie", label: "Auxiliaire de vie", badge: "Particulier" },
   { id: "sinistre", label: "Post-sinistre", badge: "Particulier / Entreprise" },
   { id: "bureaux", label: "Bureaux", badge: "Entreprise" },
-  { id: "placement", label: "Placement & 360", badge: "Entreprise" },
+  { id: "placement", label: "Gestion RH & 360°", badge: "Entreprise" },
 ];
 
 const PANELS: Record<string, React.ComponentType> = { 

@@ -895,7 +895,7 @@ export const OptionalServicesBlock: React.FC<FormBlockProps> = ({ formData, setF
             <div className="optional-service-card">
                 <div className="optional-service-info">
                     <span className="text-2xl">🧹</span>
-                    <span>Torchons et serpillères (+40 MAD)</span>
+                    <span>Torchons et serpillières (+40 MAD)</span>
                 </div>
                 <label className="toggle-switch">
                     <input type="checkbox" checked={formData.torchons || false} onChange={e => setFormData({ ...formData, torchons: e.target.checked })} />
@@ -1249,7 +1249,7 @@ export const ServiceBureauxBlock: React.FC<FormBlockProps> = ({ formData, setFor
         <div className="grid grid-cols-1 md:grid-cols-2" style={{ gap: '1rem', padding: '0.5rem' }}>
             {[
                 { v: false, t: 'Ménage sans produit', d: 'Vous fournissez vous-même les produits de nettoyage. Notre équipe se déplace uniquement pour réaliser la prestation.' },
-                { v: true, t: 'Ménage avec produit', d: 'Notre équipe apporte les produits de ménage, torchons et serpillères nécessaires à la prestation.' }
+                { v: true, t: 'Ménage avec produit', d: 'Notre équipe apporte les produits de ménage, torchons et serpillières nécessaires à la prestation.' }
             ].map(item => (
                 <label
                     key={item.t}
