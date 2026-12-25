@@ -1709,3 +1709,111 @@ export const getNextIntervention = (
     };
 };
 
+export interface SubscriptionProrataInfo {
+    isProrata: boolean;
+    startMonthName: string;
+    startMonthCount: number;
+    startMonthTotal: number | null;
+    recurringMonthName: string | null;
+    recurringMonthCount: number | null;
+    recurringMonthlyTotal: number | null;
+}
+
+const hasSkippedWeekdaysInMonth = (startIso: string, weekdays: number[], year: number, month1Based: number): boolean => {
+    if (!startIso || !/^\d{4}-\d{2}-\d{2}$/.test(startIso) || !weekdays.length) return false;
+    const [sy, sm, sd] = startIso.split('-').map(Number);
+    if (sy !== year || sm !== month1Based || sd <= 1) return false;
+    for (let day = 1; day < sd; day++) {
+        const jsDay = new Date(Date.UTC(year, month1Based - 1, day)).getUTCDay();
+        if (weekdays.includes(jsDay)) return true;
+    }
+    return false;
+};
+
+/**
+ * Distingue le montant prorata du mois de démarrage du montant mensuel récurrent
+ * pour les abonnements (source : `formulaire_data.server_pricing_v6` ou `quote_v6`).
+ */
+export const getSubscriptionProrataInfo = (demande: any): SubscriptionProrataInfo | null => {
+    if (!demande) return null;
+    const fd = (demande.formulaire_data || {}) as any;
+    const quote = fd.server_pricing_v6 || fd.quote_v6 || null;
+    if (!quote || typeof quote !== 'object') return null;
+    if (quote.mode !== 'subscription' && demande.frequency !== 'abonnement') return null;
+
+    const months: any[] = Array.isArray(quote.months) ? quote.months : [];
+    const primaryOffset = quote.primary_month_offset;
+    const primaryMonth =
+        months.find((m) => m && m.offset === primaryOffset) ||
+        months.find((m) => m && Number(m.count || 0) > 0) ||
+        null;
+
+    if (!primaryMonth && !quote.start_month_name) return null;
+
+    const startMonthName = String(quote.start_month_name || primaryMonth?.name || '');
+    const startMonthCount = Number(
+        quote.start_month_count !== undefined && quote.start_month_count !== null
+            ? quote.start_month_count
+            : (primaryMonth?.count || 0)
+    );
+    const startMonthTotal =
+        quote.total !== undefined && quote.total !== null
+            ? Number(quote.total)
+            : (primaryMonth?.total !== undefined && primaryMonth?.total !== null ? Number(primaryMonth.total) : null);
+
+    let recurringMonthlyTotal: number | null =
+        quote.recurring_monthly_total !== undefined && quote.recurring_monthly_total !== null
+            ? Number(quote.recurring_monthly_total)
+            : null;
+    let recurringMonthName: string | null = quote.recurring_month_name ? String(quote.recurring_month_name) : null;
+    let recurringMonthCount: number | null =
+        quote.recurring_month_count !== undefined && quote.recurring_month_count !== null
+            ? Number(quote.recurring_month_count)
+            : null;
+
+    if (recurringMonthlyTotal === null && primaryMonth && primaryMonth.offset === 0 && months.length > 1) {
+        const nextM = months[1];
+        if (nextM && Number(nextM.count || 0) > 0 && nextM.total !== undefined && nextM.total !== null) {
+            recurringMonthlyTotal = Number(nextM.total);
+            recurringMonthName = nextM.name ? String(nextM.name) : null;
+            recurringMonthCount = Number(nextM.count);
+        }
+    }
+
+    let isProrata = false;
+    if (typeof quote.is_start_month_prorata === 'boolean') {
+        isProrata = quote.is_start_month_prorata;
+    } else {
+        const startIso = String(quote.date || fd.start_date || demande.date_intervention || '').slice(0, 10);
+        const weekdays: number[] = Array.isArray(quote.weekdays || fd.weekdays)
+            ? (quote.weekdays || fd.weekdays).map((w: any) => Number(w)).filter((n: number) => !Number.isNaN(n))
+            : [];
+        const firstPrimaryDate = Array.isArray(primaryMonth?.dates) && primaryMonth.dates.length > 0
+            ? String(primaryMonth.dates[0]).slice(0, 10)
+            : '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(firstPrimaryDate) && weekdays.length > 0) {
+            const [py, pm] = firstPrimaryDate.split('-').map(Number);
+            isProrata = hasSkippedWeekdaysInMonth(startIso, weekdays, py, pm);
+        } else if (
+            primaryMonth &&
+            recurringMonthCount !== null &&
+            startMonthCount > 0 &&
+            startMonthCount < recurringMonthCount
+        ) {
+            const startDay = /^\d{4}-\d{2}-\d{2}$/.test(startIso) ? Number(startIso.slice(8, 10)) : 99;
+            isProrata = startDay > 7 || startMonthCount <= Math.max(1, recurringMonthCount - 2);
+        }
+    }
+
+    return {
+        isProrata,
+        startMonthName,
+        startMonthCount,
+        startMonthTotal,
+        recurringMonthName,
+        recurringMonthCount,
+        recurringMonthlyTotal,
+    };
+};
+
+

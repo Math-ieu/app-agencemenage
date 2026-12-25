@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, Component, ErrorInfo, ReactNode } from 'react';
-import { extractJoursPassage, getDemandeStartDate, getVilleOptions, isMarrakechCity } from '../utils/pricing';
+import { extractJoursPassage, getDemandeStartDate, getSubscriptionProrataInfo, getVilleOptions, isMarrakechCity } from '../utils/pricing';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getDemandes, getDemande, validerDemande, annulerDemande, nrpDemande, createDemande, updateDemande, affecterDemande, getUsers, generateDocument, fetchSecureDocBlob, sendWhatsApp, confirmerClient, nouveauClient, uploadDocument, exportDemandesCsv } from '../api/client';
 import { decodeId } from '../utils/obfuscation';
@@ -2335,21 +2335,58 @@ export default function DemandesEnAttente() {
 
                   <div className="pending-footer" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <div className="detail-item">
-                        <span className="detail-label">Montant :</span>
-                        <span className="detail-value text-main-teal fw-bold" style={{ fontSize: '0.9rem' }}>
-                          {(() => {
-                            const isB2bHt =
-                              d.segment === 'entreprise' ||
-                              d.formulaire_data?.tax_mode === 'HT' ||
-                              d.formulaire_data?.quote_v6?.tax_mode === 'HT' ||
-                              Boolean(d.formulaire_data?.tva_active);
-                            const unit = isB2bHt ? 'DH HT' : 'DH';
-                            if (d.is_devis) return d.prix ? `${d.prix} ${unit}` : 'Sur devis';
-                            return d.prix ? `${d.prix} ${unit}` : '—';
-                          })()}
-                        </span>
-                      </div>
+                      {(() => {
+                        const isB2bHt =
+                          d.segment === 'entreprise' ||
+                          d.formulaire_data?.tax_mode === 'HT' ||
+                          d.formulaire_data?.quote_v6?.tax_mode === 'HT' ||
+                          Boolean(d.formulaire_data?.tva_active);
+                        const unit = isB2bHt ? 'DH HT' : 'DH';
+                        const prorataInfo = getSubscriptionProrataInfo(d);
+                        const fmtNum = (n: number) =>
+                          Number.isInteger(n)
+                            ? n.toLocaleString('fr-FR')
+                            : n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        const priceText = d.is_devis
+                          ? (d.prix ? `${d.prix} ${unit}` : 'Sur devis')
+                          : (d.prix ? `${d.prix} ${unit}` : '—');
+                        const showRecurringRow =
+                          prorataInfo &&
+                          prorataInfo.recurringMonthlyTotal !== null &&
+                          (prorataInfo.isProrata || (d.prix !== null && d.prix !== undefined && Number(d.prix) !== prorataInfo.recurringMonthlyTotal));
+
+                        return (
+                          <>
+                            <div className="detail-item" style={{ alignItems: 'flex-start' }}>
+                              <span className="detail-label">
+                                {prorataInfo?.isProrata ? '1er mois :' : 'Montant :'}
+                              </span>
+                              <span className="detail-value text-main-teal fw-bold" style={{ fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                                <span>{priceText}</span>
+                                {prorataInfo?.isProrata && (
+                                  <span
+                                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                                    title={`Prorata du mois de démarrage (${prorataInfo.startMonthName})`}
+                                  >
+                                    Prorata {prorataInfo.startMonthName} ({prorataInfo.startMonthCount} pass.)
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            {showRecurringRow && prorataInfo && prorataInfo.recurringMonthlyTotal !== null && (
+                              <div className="detail-item" style={{ alignItems: 'center' }}>
+                                <span className="detail-label" style={{ color: '#334155' }}>Récurrent :</span>
+                                <span className="detail-value font-semibold text-slate-800" style={{ fontSize: '0.82rem' }}>
+                                  {fmtNum(prorataInfo.recurringMonthlyTotal)} {unit}/mois
+                                  {prorataInfo.recurringMonthCount
+                                    ? ` (${prorataInfo.recurringMonthCount} pass.${prorataInfo.recurringMonthName ? ` · ${prorataInfo.recurringMonthName}` : ''})`
+                                    : ''}
+                                </span>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                       <div className="detail-item">
                         <span className="detail-label">Mode :</span>
                         <span className="detail-value">
@@ -2524,31 +2561,65 @@ export default function DemandesEnAttente() {
                     </span>
                   </div>
                   <div className="mobile-detail-row mobile-price-row">
-                    <span className="mobile-detail-label">Montant</span>
-                    <div className="mobile-detail-value flex flex-col items-end gap-1">
-                      <span className="fw-bold text-slate-900 text-sm">
-                        {d.is_devis ? (d.prix ? `${d.prix} MAD` : 'Sur devis') : (d.prix ? `${d.prix} MAD` : '—')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openPaymentModeModal(d)}
-                        className={`mobile-payment-chip ${d.mode_paiement ? 'is-defined' : 'is-undefined'}`}
-                        title="Modifier le mode de paiement"
-                      >
-                        <CreditCard size={12} />
-                        <span>
-                          {d.mode_paiement 
-                            ? getPaymentModeDisplay(d)
-                            : 'Définir paiement'}
-                        </span>
-                        <Edit size={10} className="opacity-70" />
-                      </button>
-                      {d.mode_paiement === 'virement_especes' && (d.formulaire_data?.montant_virement !== undefined || d.avance_paiement !== undefined) && (
-                        <span className="text-[10px] text-slate-500 font-normal">
-                          (Vir: {d.formulaire_data?.montant_virement ?? d.avance_paiement ?? 0} DH / Esp: {d.formulaire_data?.montant_especes ?? 0} DH)
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const isB2bHt =
+                        d.segment === 'entreprise' ||
+                        d.formulaire_data?.tax_mode === 'HT' ||
+                        d.formulaire_data?.quote_v6?.tax_mode === 'HT' ||
+                        Boolean(d.formulaire_data?.tva_active);
+                      const unit = isB2bHt ? 'DH HT' : 'DH';
+                      const prorataInfo = getSubscriptionProrataInfo(d);
+                      const fmtNum = (n: number) =>
+                        Number.isInteger(n)
+                          ? n.toLocaleString('fr-FR')
+                          : n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                      const showRecurring =
+                        prorataInfo &&
+                        prorataInfo.recurringMonthlyTotal !== null &&
+                        (prorataInfo.isProrata || (d.prix !== null && d.prix !== undefined && Number(d.prix) !== prorataInfo.recurringMonthlyTotal));
+                      return (
+                        <>
+                          <span className="mobile-detail-label">
+                            {prorataInfo?.isProrata ? '1er mois' : 'Montant'}
+                          </span>
+                          <div className="mobile-detail-value flex flex-col items-end gap-1">
+                            <span className="fw-bold text-slate-900 text-sm">
+                              {d.is_devis ? (d.prix ? `${d.prix} ${unit}` : 'Sur devis') : (d.prix ? `${d.prix} ${unit}` : '—')}
+                            </span>
+                            {prorataInfo?.isProrata && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                Prorata {prorataInfo.startMonthName} ({prorataInfo.startMonthCount} pass.)
+                              </span>
+                            )}
+                            {showRecurring && prorataInfo && prorataInfo.recurringMonthlyTotal !== null && (
+                              <span className="text-[11px] font-semibold text-teal-800">
+                                Récurrent : {fmtNum(prorataInfo.recurringMonthlyTotal)} {unit}/mois
+                                {prorataInfo.recurringMonthCount ? ` (${prorataInfo.recurringMonthCount} pass.)` : ''}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openPaymentModeModal(d)}
+                              className={`mobile-payment-chip ${d.mode_paiement ? 'is-defined' : 'is-undefined'}`}
+                              title="Modifier le mode de paiement"
+                            >
+                              <CreditCard size={12} />
+                              <span>
+                                {d.mode_paiement 
+                                  ? getPaymentModeDisplay(d)
+                                  : 'Définir paiement'}
+                              </span>
+                              <Edit size={10} className="opacity-70" />
+                            </button>
+                            {d.mode_paiement === 'virement_especes' && (d.formulaire_data?.montant_virement !== undefined || d.avance_paiement !== undefined) && (
+                              <span className="text-[10px] text-slate-500 font-normal">
+                                (Vir: {d.formulaire_data?.montant_virement ?? d.avance_paiement ?? 0} DH / Esp: {d.formulaire_data?.montant_especes ?? 0} DH)
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                   {hasPermission(user, 'creer_devis') && (
                     <div className="accordion mt-3">
@@ -2972,6 +3043,22 @@ export default function DemandesEnAttente() {
                           </span>
                         )}
                       </div>
+                      {(() => {
+                        const editProrata = editingDemande ? getSubscriptionProrataInfo(editingDemande) : null;
+                        if (!editProrata?.isProrata) return null;
+                        const unit = isHtMode ? 'DH HT' : 'DH';
+                        return (
+                          <div className="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <strong>Prorata du mois de démarrage ({editProrata.startMonthName} · {editProrata.startMonthCount} passage{editProrata.startMonthCount > 1 ? 's' : ''})</strong>
+                            {editProrata.recurringMonthlyTotal !== null && (
+                              <span className="block mt-0.5 text-slate-700">
+                                Montant mensuel récurrent : <strong>{editProrata.recurringMonthlyTotal.toLocaleString('fr-FR')} {unit}/mois</strong>
+                                {editProrata.recurringMonthCount ? ` (${editProrata.recurringMonthCount} passages${editProrata.recurringMonthName ? ` · ${editProrata.recurringMonthName}` : ''})` : ''}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="form-group">
                       <label className="label-teal">Mode de paiement {!editingDemande && '*'}</label>
