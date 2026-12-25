@@ -1222,7 +1222,7 @@ export function PlanningExecutionView() {
               </button>
             </div>
             <span className="pe-badge pe-badge--teal">
-              {planningCommandes.length} intervention(s) sur 7 jours
+              {planningCommandes.length} intervention{planningCommandes.length > 1 ? 's' : ''} sur 7 jours
             </span>
           </div>
 
@@ -1322,7 +1322,9 @@ export function PlanningExecutionView() {
                 <option value="clos">Clos</option>
               </select>
             </div>
-            <span className="pe-badge pe-badge--teal">{filteredSignalements.length} signalement(s)</span>
+            <span className="pe-badge pe-badge--teal">
+              {filteredSignalements.length} signalement{filteredSignalements.length > 1 ? 's' : ''}
+            </span>
           </div>
 
           {filteredSignalements.length === 0 ? (
@@ -1506,7 +1508,9 @@ export function PlanningExecutionView() {
               </select>
             </div>
             <div className="pe-date-controls">
-              <span className="pe-badge pe-badge--teal">{filteredObjets.length} objet(s)</span>
+              <span className="pe-badge pe-badge--teal">
+                {filteredObjets.length} objet{filteredObjets.length > 1 ? 's' : ''}
+              </span>
               {canOpsWrite && (
                 <button
                   type="button"

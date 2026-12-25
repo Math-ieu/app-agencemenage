@@ -3492,7 +3492,7 @@ export default function Dashboard() {
             )}
             {airbnbTdbSummary.ecarts_linge.length > 0 && (
               <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '3px 10px', borderRadius: '999px', fontSize: '12.5px', fontWeight: 700 }}>
-                {airbnbTdbSummary.ecarts_linge.length} écart(s) linge
+                {airbnbTdbSummary.ecarts_linge.length} écart{airbnbTdbSummary.ecarts_linge.length > 1 ? 's' : ''} linge
               </span>
             )}
           </div>

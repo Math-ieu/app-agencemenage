@@ -973,7 +973,7 @@ export default function LaCaisse() {
           <section className="lc-table-section">
             <header className="lc-table-header">
               <h2>Mouvements de trésorerie</h2>
-              <span>{operationsCount} opération(s)</span>
+              <span>{operationsCount} opération{operationsCount > 1 ? 's' : ''}</span>
             </header>
 
             <div className="table-wrapper lc-table-wrap">
@@ -1156,7 +1156,7 @@ export default function LaCaisse() {
           <section className="lc-table-section">
             <header className="lc-table-header">
               <h2>Mouvements de caisse</h2>
-              <span>{operationsCount} opération(s)</span>
+              <span>{operationsCount} opération{operationsCount > 1 ? 's' : ''}</span>
             </header>
 
             <div className="table-wrapper lc-table-wrap">

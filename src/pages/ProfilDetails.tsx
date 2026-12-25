@@ -1329,7 +1329,7 @@ export default function ProfilDetails() {
             <InfoField label="SITUATION MATRIMONIALE" value={agent.situation} />
             <InfoField label="ENFANTS" value={agent.has_children ? 'Oui' : 'Non'} />
             <InfoField label="LANGUES" value={agent.languages?.join(', ')} />
-            <InfoField label="EXPÉRIENCE TOTALE" value={`${agent.experience_years} an(s) ${agent.experience_months} mois`} />
+            <InfoField label="EXPÉRIENCE TOTALE" value={`${agent.experience_years} ${(agent.experience_years ?? 0) > 1 ? 'ans' : 'an'} ${agent.experience_months} mois`} />
             <InfoField label="TYPE DE PROFIL" value={agent.type_profil} />
             <InfoField label="CATÉGORIE" value={agent.categorie === 'interne' ? 'Interne' : 'Externe'} />
             <InfoField label="SAIT LIRE ET ÉCRIRE" value={agent.can_read_write ? 'Oui' : 'Non'} />
@@ -2010,7 +2010,7 @@ export default function ProfilDetails() {
                     <span>📍</span> {agent.neighborhood || '—'}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#475569' }}>
-                    <span>📅</span> {agent.experience_years} an(s) {agent.experience_months} mois d’expérience
+                    <span>📅</span> {agent.experience_years} {(agent.experience_years ?? 0) > 1 ? 'ans' : 'an'} {agent.experience_months} mois d’expérience
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#475569' }}>
                     <span>👤</span> {agent.nationality || '—'}

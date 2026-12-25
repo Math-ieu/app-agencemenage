@@ -1883,8 +1883,8 @@ export default function DemandesEnAttente() {
           <h1 className="page-title">Les demandes en attente</h1>
           <p className="page-subtitle">
             {totalUnfilteredCount !== demandes.length
-              ? `${demandes.length} correspondance(s) affichée(s) sur ${totalUnfilteredCount} demande(s) en attente`
-              : `${totalUnfilteredCount} demande(s) en attente de traitement`}
+              ? `${demandes.length} correspondance${demandes.length > 1 ? 's' : ''} affichée${demandes.length > 1 ? 's' : ''} sur ${totalUnfilteredCount} demande${totalUnfilteredCount > 1 ? 's' : ''} en attente`
+              : `${totalUnfilteredCount} demande${totalUnfilteredCount > 1 ? 's' : ''} en attente de traitement`}
           </p>
         </div>
         <div className="page-actions">
@@ -2683,7 +2683,7 @@ export default function DemandesEnAttente() {
               <Search size={48} className="text-slate-400" />
               <h3>Aucune demande ne correspond aux filtres</h3>
               <p>
-                0 correspondance affichée sur <strong>{totalUnfilteredCount}</strong> demande(s) en attente.
+                0 correspondance affichée sur <strong>{totalUnfilteredCount}</strong> demande{totalUnfilteredCount > 1 ? 's' : ''} en attente.
               </p>
               <button
                 type="button"

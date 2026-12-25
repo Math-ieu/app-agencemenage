@@ -3650,7 +3650,7 @@ export default function VueGlobale() {
           <section className="fg-table-section">
             <div className="fg-section-head">
               <h3>Tableau Débit / Crédit</h3>
-              <span>{expandedGlobalTableRows.length} ligne(s)</span>
+              <span>{expandedGlobalTableRows.length} ligne{expandedGlobalTableRows.length > 1 ? 's' : ''}</span>
             </div>
             <div className="table-wrapper">
               <table className="data-table">

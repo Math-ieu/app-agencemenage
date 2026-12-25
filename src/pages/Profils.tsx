@@ -1414,7 +1414,7 @@ export default function Profils() {
                     <span>📍</span> {selectedAgentForPostuler.neighborhood || '—'}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#475569' }}>
-                    <span>📅</span> {selectedAgentForPostuler.experience_years} an(s) {selectedAgentForPostuler.experience_months} mois d’expérience
+                    <span>📅</span> {selectedAgentForPostuler.experience_years} {selectedAgentForPostuler.experience_years > 1 ? 'ans' : 'an'} {selectedAgentForPostuler.experience_months} mois d’expérience
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#475569' }}>
                     <span>👤</span> {selectedAgentForPostuler.nationality || '—'}

@@ -1636,7 +1636,9 @@ export default function GestionAbonnements() {
                 <div className="ga-kpi-value">
                   {kpiData.caAbonnement.toLocaleString('fr-FR')} <span className="ga-kpi-unit">DH/mois</span>
                 </div>
-                <div className="ga-kpi-subtext">{kpiData.activeCount} abonnements actifs</div>
+                <div className="ga-kpi-subtext">
+                  {kpiData.activeCount} abonnement{kpiData.activeCount > 1 ? 's' : ''} actif{kpiData.activeCount > 1 ? 's' : ''}
+                </div>
               </div>
             </div>
 

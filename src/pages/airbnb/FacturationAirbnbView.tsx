@@ -820,7 +820,9 @@ export function FacturationAirbnbView() {
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <span className="fa-badge fa-badge--teal">{filteredFactures.length} facture(s)</span>
+            <span className="fa-badge fa-badge--teal">
+              {filteredFactures.length} facture{filteredFactures.length > 1 ? 's' : ''}
+            </span>
           </div>
 
           <div className="fa-table-wrap">
