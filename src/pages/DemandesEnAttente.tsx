@@ -2333,65 +2333,83 @@ export default function DemandesEnAttente() {
                     </div>
                   )}
 
-                  <div className="pending-footer" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      {(() => {
-                        const isB2bHt =
-                          d.segment === 'entreprise' ||
-                          d.formulaire_data?.tax_mode === 'HT' ||
-                          d.formulaire_data?.quote_v6?.tax_mode === 'HT' ||
-                          Boolean(d.formulaire_data?.tva_active);
-                        const unit = isB2bHt ? 'DH HT' : 'DH';
-                        const prorataInfo = getSubscriptionProrataInfo(d);
-                        const fmtNum = (n: number) =>
-                          Number.isInteger(n)
-                            ? n.toLocaleString('fr-FR')
-                            : n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                        const priceText = d.is_devis
-                          ? (d.prix ? `${d.prix} ${unit}` : 'Sur devis')
-                          : (d.prix ? `${d.prix} ${unit}` : '—');
-                        const showRecurringRow =
-                          prorataInfo &&
-                          prorataInfo.recurringMonthlyTotal !== null &&
-                          (prorataInfo.isProrata || (d.prix !== null && d.prix !== undefined && Number(d.prix) !== prorataInfo.recurringMonthlyTotal));
+                  <div className="pending-footer" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {(() => {
+                      const isB2bHt =
+                        d.segment === 'entreprise' ||
+                        d.formulaire_data?.tax_mode === 'HT' ||
+                        d.formulaire_data?.quote_v6?.tax_mode === 'HT' ||
+                        Boolean(d.formulaire_data?.tva_active);
+                      const unit = isB2bHt ? 'DH HT' : 'DH';
+                      const prorataInfo = getSubscriptionProrataInfo(d);
+                      const fmtNum = (n: number) =>
+                        Number.isInteger(n)
+                          ? n.toLocaleString('fr-FR')
+                          : n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                      const priceText = d.is_devis
+                        ? (d.prix ? `${d.prix} ${unit}` : 'Sur devis')
+                        : (d.prix ? `${d.prix} ${unit}` : '—');
+                      const showRecurringRow =
+                        prorataInfo &&
+                        prorataInfo.recurringMonthlyTotal !== null &&
+                        (prorataInfo.isProrata || (d.prix !== null && d.prix !== undefined && Number(d.prix) !== prorataInfo.recurringMonthlyTotal));
 
+                      if (prorataInfo?.isProrata || showRecurringRow) {
                         return (
-                          <>
-                            <div className="detail-item" style={{ alignItems: 'flex-start' }}>
-                              <span className="detail-label">
-                                {prorataInfo?.isProrata ? '1er mois :' : 'Montant :'}
-                              </span>
-                              <span className="detail-value text-main-teal fw-bold" style={{ fontSize: '0.9rem', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
-                                <span>{priceText}</span>
+                          <div className="w-full rounded-lg border border-slate-200/80 bg-white px-3 py-2.5 flex flex-col gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                                  {prorataInfo?.isProrata ? '1er mois' : 'Montant'}
+                                </span>
                                 {prorataInfo?.isProrata && (
                                   <span
-                                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap"
                                     title={`Prorata du mois de démarrage (${prorataInfo.startMonthName})`}
                                   >
-                                    Prorata {prorataInfo.startMonthName} ({prorataInfo.startMonthCount} pass.)
+                                    Prorata {prorataInfo.startMonthName} · {prorataInfo.startMonthCount} pass.
                                   </span>
                                 )}
+                              </div>
+                              <span className="text-sm font-bold text-[#137871] whitespace-nowrap">
+                                {priceText}
                               </span>
                             </div>
                             {showRecurringRow && prorataInfo && prorataInfo.recurringMonthlyTotal !== null && (
-                              <div className="detail-item" style={{ alignItems: 'center' }}>
-                                <span className="detail-label" style={{ color: '#334155' }}>Récurrent :</span>
-                                <span className="detail-value font-semibold text-slate-800" style={{ fontSize: '0.82rem' }}>
+                              <div className="flex items-center justify-between gap-2 flex-wrap border-t border-slate-100 pt-2">
+                                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                  <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                    Mensuel récurrent
+                                  </span>
+                                  {prorataInfo.recurringMonthCount ? (
+                                    <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                                      ({prorataInfo.recurringMonthCount} pass.{prorataInfo.recurringMonthName ? ` · ${prorataInfo.recurringMonthName}` : ''})
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <span className="text-xs font-bold text-slate-800 whitespace-nowrap">
                                   {fmtNum(prorataInfo.recurringMonthlyTotal)} {unit}/mois
-                                  {prorataInfo.recurringMonthCount
-                                    ? ` (${prorataInfo.recurringMonthCount} pass.${prorataInfo.recurringMonthName ? ` · ${prorataInfo.recurringMonthName}` : ''})`
-                                    : ''}
                                 </span>
                               </div>
                             )}
-                          </>
+                          </div>
                         );
-                      })()}
-                      <div className="detail-item">
-                        <span className="detail-label">Mode :</span>
-                        <span className="detail-value">
+                      }
+
+                      return (
+                        <div className="flex items-baseline gap-2 text-sm">
+                          <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">Montant :</span>
+                          <span className="font-bold text-[#137871]">{priceText}</span>
+                        </div>
+                      );
+                    })()}
+
+                    <div className="flex items-center justify-between gap-3 flex-wrap pt-0.5">
+                      <div className="flex items-baseline gap-2 text-xs text-slate-700 min-w-0">
+                        <span className="font-semibold text-slate-500 whitespace-nowrap">Mode :</span>
+                        <span className="min-w-0">
                           {(() => {
-                            if (!d.mode_paiement) return <span className="text-amber-600 font-semibold italic text-xs">Non défini</span>;
+                            if (!d.mode_paiement) return <span className="text-amber-600 font-semibold italic">Non défini</span>;
                             if (d.mode_paiement === 'virement_especes') {
                               const vir = d.formulaire_data?.montant_virement ?? d.avance_paiement;
                               const esp = d.formulaire_data?.montant_especes ?? (d.prix && vir !== undefined ? Math.max(0, Number(d.prix) - Number(vir)) : undefined);
@@ -2399,20 +2417,18 @@ export default function DemandesEnAttente() {
                                 <span>
                                   <span className="font-semibold text-teal-800">Virement / Espèce</span>
                                   {(vir !== undefined || esp !== undefined) && (
-                                    <span className="text-xs text-slate-500 block font-normal">
+                                    <span className="text-[11px] text-slate-500 ml-1.5 font-normal">
                                       (Virement : {vir ?? 0} DH | Espèces : {esp ?? 0} DH)
                                     </span>
                                   )}
                                 </span>
                               );
                             }
-                            return getPaymentModeDisplay(d);
+                            return <span className="font-medium text-slate-700">{getPaymentModeDisplay(d)}</span>;
                           })()}
                         </span>
                       </div>
-                    </div>
-                    <div className="self-end" style={{ paddingBottom: '2px' }}>
-                      <span className="text-[13px] font-bold text-slate-800">
+                      <span className="text-[13px] font-bold text-slate-800 whitespace-nowrap">
                         {d.assigned_to_name ? `Affecté à : ${d.assigned_to_name}` : (d.source === 'site' ? "En attente d'affectation" : "Non affecté")}
                       </span>
                     </div>
@@ -2587,8 +2603,8 @@ export default function DemandesEnAttente() {
                               {d.is_devis ? (d.prix ? `${d.prix} ${unit}` : 'Sur devis') : (d.prix ? `${d.prix} ${unit}` : '—')}
                             </span>
                             {prorataInfo?.isProrata && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                                Prorata {prorataInfo.startMonthName} ({prorataInfo.startMonthCount} pass.)
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                Prorata {prorataInfo.startMonthName} · {prorataInfo.startMonthCount} pass.
                               </span>
                             )}
                             {showRecurring && prorataInfo && prorataInfo.recurringMonthlyTotal !== null && (
