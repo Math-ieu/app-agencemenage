@@ -17,15 +17,14 @@ const filterBarStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: '8px',
-  flexWrap: 'nowrap',
-  overflowX: 'auto',
+  flexWrap: 'wrap',
   padding: '12px 0',
 };
 
 const searchWrapStyle: React.CSSProperties = {
   position: 'relative',
-  flex: '1 1 220px',
-  minWidth: '180px',
+  flex: '1 1 240px',
+  minWidth: '220px',
 };
 
 const searchInputStyle: React.CSSProperties = {
@@ -537,7 +536,7 @@ export default function Profils() {
 
   const selectStyle: React.CSSProperties = {
     height: '38px',
-    padding: '0 8px',
+    padding: '0 10px',
     border: '1px solid #e2e8f0',
     borderRadius: '8px',
     fontSize: '13px',
@@ -545,7 +544,9 @@ export default function Profils() {
     background: 'white',
     outline: 'none',
     cursor: 'pointer',
-    minWidth: '110px',
+    minWidth: '150px',
+    flex: '1 1 155px',
+    maxWidth: '100%',
     boxSizing: 'border-box',
   };
 
@@ -682,7 +683,7 @@ export default function Profils() {
           <Search size={16} style={searchIconStyle} />
           <input
             type="text"
-            placeholder="Rechercher par nom, numéro, vi"
+            placeholder="Rechercher par nom, numéro, ville..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={searchInputStyle}
@@ -742,7 +743,7 @@ export default function Profils() {
           onChange={e => setFilterDispoType(e.target.value)}
           style={selectStyle}
         >
-          <option value="">Toutes dispos....</option>
+          <option value="">Toutes disponibilités</option>
           <option value="urgences">Les urgences</option>
           <option value="soiree">Soirée (après 18h)</option>
           <option value="feries">Jours fériés</option>

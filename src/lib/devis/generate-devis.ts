@@ -630,7 +630,7 @@ const buildGestion360Data = (demande: Demande): DevisGestion360Data => {
   const prestations: Array<{ designation: string; montant: number | string; isReduction?: boolean }> = [
     {
       designation: form.description_tarif ||
-        `Gestion 360° — ${nbIntervenantes} intervenante(s) — ${heuresParJour}h/j × ${joursParSemaine}j/sem (${heuresParMois}h/mois)`,
+        `Nettoyage clé en main — ${nbIntervenantes} intervenante(s) — ${heuresParJour}h/j × ${joursParSemaine}j/sem (${heuresParMois}h/mois)`,
       montant: prixBase,
     },
   ];
@@ -784,10 +784,22 @@ export const generateDevisPdf = async (demande: Demande): Promise<{ blob: Blob; 
   } else if (serviceKey.includes('bureaux')) {
     const data = buildMenageBureauxData(demande);
     blob = await genererDevisMenageBureaux(data, logoBase64, signatureBase64);
-  } else if (serviceKey.includes('gestion 360') || serviceKey.includes('gestion360')) {
+  } else if (
+    serviceKey.includes('gestion 360') ||
+    serviceKey.includes('gestion360') ||
+    serviceKey.includes('clé en main') ||
+    serviceKey.includes('cle en main')
+  ) {
     const data = buildGestion360Data(demande);
     blob = await genererDevisGestion360(data, logoBase64, signatureBase64);
-  } else if (serviceKey.includes('placement') || serviceKey.includes('gestion')) {
+  } else if (
+    serviceKey.includes('placement') ||
+    serviceKey.includes('gestion') ||
+    serviceKey.includes('personnel de ménage dédié') ||
+    serviceKey.includes('personnel de menage dedie') ||
+    serviceKey.includes('personnel dédié') ||
+    serviceKey.includes('personnel dedie')
+  ) {
     const serviceType = demande.formulaire_data?.service_type;
     if (serviceType === 'premium' || serviceType === 'gestion360') {
       const data = buildGestion360Data(demande);

@@ -58,8 +58,8 @@ const FILTER_TABS: Array<{ key: 'all' | ContactLeadStatus; label: string }> = [
 
 const SERVICE_OPTIONS = [
   'Ménage de bureaux',
-  'Gestion RH',
-  'Gestion intégrale 360°',
+  'Personnel de ménage dédié',
+  'Nettoyage clé en main',
   'Fin de chantier entreprises',
   'Post-sinistre entreprises',
   'Ménage standard',

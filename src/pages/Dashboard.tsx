@@ -440,7 +440,14 @@ export default function Dashboard() {
   const isPostSinistreService = exactEditServiceNormalized.includes('post-sinistre') || exactEditServiceNormalized.includes('post sinistre') || exactEditServiceNormalized.includes('sinistre');
   const isAuxiliaireService = exactEditServiceNormalized.includes('auxiliaire de vie') || exactEditServiceNormalized.includes('auxiliaire');
   // @ts-ignore
-  const isPlacementGestionService = exactEditServiceNormalized.includes('placement & gestion') || exactEditServiceNormalized.includes('placement et gestion') || exactEditServiceNormalized.includes('placement');
+  const isPlacementGestionService =
+    exactEditServiceNormalized.includes('placement & gestion') ||
+    exactEditServiceNormalized.includes('placement et gestion') ||
+    exactEditServiceNormalized.includes('placement') ||
+    exactEditServiceNormalized.includes('gestion rh') ||
+    exactEditServiceNormalized.includes('gestion 360') ||
+    exactEditServiceNormalized.includes('personnel de menage dedie') ||
+    exactEditServiceNormalized.includes('nettoyage cle en main');
   const minDuree = isGrandMenageService ? 4 : (isPostDemenagementService || isFinChantierService) ? 4 : isMenageBureauxService ? (editFormData.frequence === 'une fois' ? 4 : 2) : isMenageAirBnBService ? 2 : 3;
 
   const [showPreviewModal, setShowPreviewModal] = useState<{ url: string, type: 'devis' | 'png' | 'facture', name: string, demandeId: number, isReadOnlyDraft?: boolean } | null>(null);
@@ -3235,7 +3242,8 @@ export default function Dashboard() {
             <p className="stat-value">{stats.en_cours}</p>
             <p className="stat-label">Demandes en cours</p>
             <p className="text-sm" style={{ color: 'rgba(255,255,255,0.92)' }}>
-              {stats.en_cours_particulier} part. - {stats.en_cours_entreprise} ent. ({stats.en_cours_nouveau} nouveaux)
+              {stats.en_cours_particulier} part. - {stats.en_cours_entreprise} ent. ({stats.en_cours_nouveau}{' '}
+              {stats.en_cours_nouveau > 1 ? 'nouveaux' : 'nouveau'})
             </p>
           </div>
         </div>

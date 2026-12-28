@@ -69,8 +69,8 @@ export const SERVICES_ENTREPRISE = [
   "Ménage de bureaux",
   "Ménage fin de chantier",
   "Ménage post-sinistre",
-  "Gestion RH",
-  "Gestion 360°",
+  "Personnel de ménage dédié",
+  "Nettoyage clé en main",
 ] as const;
 
 export const SERVICES_MARKETING = [

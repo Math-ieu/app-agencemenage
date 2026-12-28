@@ -26,8 +26,8 @@ const SERVICES = [
   "Ménage de bureaux",
   "Ménage fin de chantier (Entreprise)",
   "Ménage post-sinistre (Entreprise)",
-  "Gestion RH",
-  "Gestion 360°",
+  "Personnel de ménage dédié",
+  "Nettoyage clé en main",
 ];
 
 const CATEGORIES = [

@@ -49,7 +49,7 @@ const devisGestion360Data: DevisGestion360Data = {
     adresse: "23 Rue Abou Inane, Quartier des Hôpitaux, Casablanca"
   },
   prestations: [
-    { designation: "Gestion 360° — 3 intervenantes — 4h/j × 6j/sem (312h/mois)", montant: 14040 },
+    { designation: "Nettoyage clé en main — 3 intervenantes — 4h/j × 6j/sem (312h/mois)", montant: 14040 },
     { designation: "Réduction engagement 6 mois (-5%)", montant: -702, isReduction: true },
     { designation: "Tenues de travail incluses (3 personnes)", montant: "Inclus" },
     { designation: "Supervision qualité incluse (≥3 personnes)", montant: "Inclus" }
@@ -167,7 +167,7 @@ async function genererDevisGestion360(data: DevisGestion360Data, logoBase64?: st
   doc.setFontSize(11);
   doc.setTextColor(BLUE[0], BLUE[1], BLUE[2]);
   doc.text(
-    `OBJET : Gestion 360° All Inclusive — ${data.details.nbIntervenantes} intervenantes — Engagement ${data.details.engagementMois} mois`,
+    `OBJET : Nettoyage clé en main — ${data.details.nbIntervenantes} intervenantes — Engagement ${data.details.engagementMois} mois`,
     margin,
     y
   );
@@ -179,7 +179,7 @@ async function genererDevisGestion360(data: DevisGestion360Data, logoBase64?: st
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-  const introTxt = "Madame, Monsieur, nous vous remercions de l'intérêt que vous portez aux services d'Agence Ménage. Vous trouverez ci-dessous notre proposition Gestion 360°, notre offre clé en main. Avec Gestion 360°, vous n'achetez pas du ménage. Vous achetez un standard de propreté garanti. Agence Ménage pilote l'intégralité de la prestation : équipes, méthodes, produits, supervision et reporting. Vous n'avez rien à gérer.";
+  const introTxt = "Madame, Monsieur, nous vous remercions de l'intérêt que vous portez aux services d'Agence Ménage. Vous trouverez ci-dessous notre proposition Nettoyage clé en main. Avec notre offre Nettoyage clé en main, vous achetez un standard de propreté garanti. Agence Ménage pilote l'intégralité de la prestation : équipes, méthodes, produits, supervision et reporting. Vous n'avez rien à gérer.";
   
   const introLines = doc.splitTextToSize(introTxt, contentWidth);
   doc.text(introLines, margin, y);
@@ -545,9 +545,9 @@ async function genererDevisGestion360(data: DevisGestion360Data, logoBase64?: st
   const msgLines = [
     "Madame, Monsieur,",
     '',
-    "Merci de faire appel à Agence Ménage. Veuillez trouver ci-joint notre proposition Gestion 360°, notre offre clé en main pour l'entretien de vos locaux.",
+    "Merci de faire appel à Agence Ménage. Veuillez trouver ci-joint notre proposition Nettoyage clé en main pour l'entretien complet de vos locaux.",
     '',
-    `Ce dispositif de ${data.details.nbIntervenantes} intervenante(s) couvre l'ensemble de vos besoins en propreté sur ${data.details.joursParSemaine} jours par semaine. Avec Gestion 360°, vous bénéficiez d'une équipe supervisée et remplacée le jour même en cas d'absence. Zéro gestion pour vous.`,
+    `Ce dispositif de ${data.details.nbIntervenantes} intervenante(s) couvre l'ensemble de vos besoins en propreté sur ${data.details.joursParSemaine} jours par semaine. Avec notre formule Nettoyage clé en main, vous bénéficiez d'une équipe supervisée et remplacée le jour même en cas d'absence. Zéro gestion pour vous.`,
     '',
     "Nous pouvons organiser une visite gratuite de vos locaux pour établir un plan de nettoyage sur mesure.",
     '',

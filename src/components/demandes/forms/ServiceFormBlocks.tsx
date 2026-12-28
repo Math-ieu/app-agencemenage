@@ -1177,8 +1177,8 @@ export const ServiceTypePlacementBlock: React.FC<FormBlockProps> = ({ formData, 
         <div className="ws-section-header">Type de service</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', padding: '0.75rem' }}>
             {[
-                { v: 'flexible', l: 'Service ménage flexible' },
-                { v: 'premium', l: 'Service ménage Premium' }
+                { v: 'flexible', l: 'Personnel de ménage dédié' },
+                { v: 'premium', l: 'Nettoyage clé en main' }
             ].map(opt => (
                 <label
                     key={opt.v}

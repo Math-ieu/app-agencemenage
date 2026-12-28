@@ -33,6 +33,7 @@ export default function QuoteSection({ demande, onPreview, onSend, formData, set
     service.includes('air bnb') || service.includes('airbnb') || 
     service.includes('sinistre') || service.includes('auxiliaire') || service.includes('garde') ||
     service.includes('chantier') || service.includes('placement') || service.includes('gestion') ||
+    service.includes('personnel') || service.includes('clé en main') || service.includes('cle en main') ||
     service.includes('standard') || service.includes('grand') || service.includes('bureaux') ||
     service.includes('autre service') || service.includes('autre_service');
   
@@ -261,7 +262,13 @@ export default function QuoteSection({ demande, onPreview, onSend, formData, set
     if (service.includes("auxiliaire") || service.includes("garde")) return <AuxvieQuote key={demande.id} demande={demande} onPrestationsChange={handlePrestationsChange} />;
     if (service.includes("sinistre")) return <SinistreQuote key={demande.id} demande={demande} onPrestationsChange={handlePrestationsChange} />;
     if (service.includes("bureaux")) return <BureauxQuote key={demande.id} demande={demande} onPrestationsChange={handlePrestationsChange} />;
-    if (service.includes("placement") || service.includes("gestion")) return <PlacementQuote key={demande.id} demande={demande} onPrestationsChange={handlePrestationsChange} />;
+    if (
+      service.includes("placement") ||
+      service.includes("gestion") ||
+      service.includes("personnel") ||
+      service.includes("clé en main") ||
+      service.includes("cle en main")
+    ) return <PlacementQuote key={demande.id} demande={demande} onPrestationsChange={handlePrestationsChange} />;
     if (service.includes("standard") || service.includes("grand")) return <StandardQuote key={demande.id} demande={demande} onPrestationsChange={handlePrestationsChange} />;
     return null;
   };

@@ -151,7 +151,7 @@ export interface MarketingTouch {
 }
 
 export interface MarketingAttribution {
-  source_label?: 'Google Ads' | 'Meta Ads' | 'Google naturel' | 'Direct' | 'Autre' | 'Inconnue' | string;
+  source_label?: 'Google Ads' | 'Meta Ads' | 'ChatGPT Ads' | 'Google naturel' | 'Direct' | 'Autre' | 'Inconnue' | string;
   campaign?: string;
   medium?: string;
   content?: string;
@@ -172,6 +172,8 @@ export interface MarketingAttribution {
     gbraid?: string;
     wbraid?: string;
     fbclid?: string;
+    oppref?: string;
+    obref?: string;
   };
   consent_granted?: boolean;
 }

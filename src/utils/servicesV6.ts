@@ -17,8 +17,8 @@ export const V6_SERVICES_BY_SEGMENT = {
     'Ménage de bureaux',
     'Ménage fin de chantier',
     'Ménage post-sinistre',
-    'Gestion RH',
-    'Gestion 360°',
+    'Personnel de ménage dédié',
+    'Nettoyage clé en main',
   ],
 } as const;
 
@@ -29,8 +29,8 @@ export const V6_SERVICES_FILTER_LIST = [
   'Ménage de bureaux',
   'Ménage fin de chantier',
   'Ménage post-sinistre',
-  'Gestion RH',
-  'Gestion 360°',
+  'Personnel de ménage dédié',
+  'Nettoyage clé en main',
 ] as const;
 
 const normalizeText = (value?: string | null): string =>
@@ -45,8 +45,8 @@ export const getCanonicalV6ServiceKey = (serviceName?: string | null): string =>
   if (!norm) return '';
   if (norm.includes('airbnb') || norm.includes('air bnb')) return 'airbnb';
   if (norm.includes('bureau')) return 'menage_bureaux';
-  if (norm.includes('360')) return 'gestion_360';
-  if (norm.includes('gestion rh') || norm.includes('placement')) return 'gestion_rh';
+  if (norm.includes('360') || norm.includes('cle en main')) return 'gestion_360';
+  if (norm.includes('gestion rh') || norm.includes('placement') || norm.includes('personnel de menage dedie') || norm.includes('personnel dedie')) return 'gestion_rh';
   if (norm.includes('chantier') || norm.includes('travaux')) return 'fin_chantier';
   if (norm.includes('sinistre')) return 'post_sinistre';
   if (norm.includes('grand')) return 'grand_menage';

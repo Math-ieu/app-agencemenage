@@ -368,7 +368,11 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
         'placement & gestion',
         'placement et gestion',
         'gestion rh',
-        'gestion 360'
+        'gestion 360',
+        'personnel de menage dedie',
+        'personnel de ménage dédié',
+        'nettoyage cle en main',
+        'nettoyage clé en main'
     ];
 
     if (surDevisServices.some(s => serviceLower.includes(s))) {

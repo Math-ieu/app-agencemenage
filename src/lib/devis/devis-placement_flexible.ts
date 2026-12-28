@@ -103,7 +103,7 @@ export async function genererDevisPlacementFlexible(data: DevisPlacementFlexible
   doc.setTextColor(...TEXT).setFont('helvetica', 'bold').setFontSize(11);
   doc.text('Objet :', margin, y);
   doc.setFont('helvetica', 'normal');
-  doc.text('Mise à disposition de personnel (Placement Flexible)', margin + 14, y);
+  doc.text('Personnel de ménage dédié (Mise à disposition)', margin + 14, y);
   y += 12;
 
   // Client

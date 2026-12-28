@@ -32,7 +32,13 @@ export const DynamicServiceForm: React.FC<DynamicServiceFormProps> = (props) => 
   if (sk.includes('sinistre')) return <PostSinistreForm {...props} />;
   if (sk.includes('demenagement')) return <PostDemenagementForm {...props} />;
   if (sk.includes('chantier')) return <FinChantierForm {...props} />;
-  if (sk.includes('placement') || sk.includes('gestion')) return <PlacementForm {...props} />;
+  if (
+    sk.includes('placement') ||
+    sk.includes('gestion') ||
+    sk.includes('personnel') ||
+    sk.includes('cle en main') ||
+    sk.includes('clé en main')
+  ) return <PlacementForm {...props} />;
   if (sk.includes('autre service')) return <AutreServiceForm {...props} />;
 
   // Par défaut, si rien ne correspond mais que c'est un service de nettoyage

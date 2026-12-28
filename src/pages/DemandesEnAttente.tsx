@@ -20,7 +20,7 @@ import { usePriceCalculator } from '../hooks/usePriceCalculator';
 import { useResourceEstimator } from '../hooks/useResourceEstimator';
 import QuoteSection from '../components/demandes/quotes/QuoteSection';
 import { DynamicServiceForm } from '../components/demandes/forms/DynamicServiceForm';
-import { MarketingAttributionCard } from '../components/demandes/MarketingAttributionCard';
+import { MarketingAttributionCard, resolveAttributionDisplayLabel } from '../components/demandes/MarketingAttributionCard';
 import { getStatutPaiementFromMode } from '../utils/paymentRules';
 import { matchesNormalizedPhone } from '../utils/phoneSearch';
 import { V6_SERVICES_BY_SEGMENT, V6_SERVICES_FILTER_LIST, matchesV6ServiceFilter } from '../utils/servicesV6';
@@ -33,6 +33,7 @@ const isDevisRequired = (d: Demande | null) => {
   return s.includes('air bnb') || s.includes('airbnb') || 
          s.includes('sinistre') || s.includes('auxiliaire') || s.includes('garde') ||
          s.includes('chantier') || s.includes('placement') || s.includes('gestion') ||
+         s.includes('personnel') || s.includes('clé en main') || s.includes('cle en main') ||
          s.includes('autre service') || s.includes('autre_service');
 };
 
@@ -398,7 +399,13 @@ export default function DemandesEnAttente() {
   const selectedServiceKey = normalizeServiceLabel(selectedService);
   const isAuxiliaireService = selectedServiceKey.includes('auxiliaire') || selectedServiceKey.includes('garde malade') || selectedServiceKey.includes('garde-malade') || selectedServiceKey.includes('garde');
   // @ts-ignore
-  const isPlacementGestionService = selectedServiceKey.includes('placement & gestion') || selectedServiceKey.includes('placement et gestion');
+  const isPlacementGestionService =
+    selectedServiceKey.includes('placement & gestion') ||
+    selectedServiceKey.includes('placement et gestion') ||
+    selectedServiceKey.includes('gestion rh') ||
+    selectedServiceKey.includes('gestion 360') ||
+    selectedServiceKey.includes('personnel de menage dedie') ||
+    selectedServiceKey.includes('nettoyage cle en main');
   const isCleaningService = selectedServiceKey.includes('menage') || selectedServiceKey.includes('nettoyage');
   const isMenageBureauxService = selectedServiceKey.includes('bureaux') || selectedServiceKey.includes('bureau');
   const isHtMode = activeSegment === 'entreprise' || isMenageBureauxService || formData.tax_mode === 'HT' || Boolean(formData.tva_active);
@@ -2251,7 +2258,7 @@ export default function DemandesEnAttente() {
                         Provenance marketing
                         {d.marketing_attribution?.source_label && (
                           <span style={{ marginLeft: '8px', fontSize: '11px', fontWeight: 700, color: '#0f766e' }}>
-                            · {d.marketing_attribution.source_label}
+                            · {resolveAttributionDisplayLabel(d.marketing_attribution, d.formulaire_data?.utm_source)}
                           </span>
                         )}
                       </span>
@@ -2367,7 +2374,8 @@ export default function DemandesEnAttente() {
                                     className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap"
                                     title={`Prorata du mois de démarrage (${prorataInfo.startMonthName})`}
                                   >
-                                    Prorata {prorataInfo.startMonthName} · {prorataInfo.startMonthCount} pass.
+                                    Prorata {prorataInfo.startMonthName} · {prorataInfo.startMonthCount}{' '}
+                                    {prorataInfo.startMonthCount > 1 ? 'passages' : 'passage'}
                                   </span>
                                 )}
                               </div>
@@ -2383,7 +2391,9 @@ export default function DemandesEnAttente() {
                                   </span>
                                   {prorataInfo.recurringMonthCount ? (
                                     <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                                      ({prorataInfo.recurringMonthCount} pass.{prorataInfo.recurringMonthName ? ` · ${prorataInfo.recurringMonthName}` : ''})
+                                      ({prorataInfo.recurringMonthCount}{' '}
+                                      {prorataInfo.recurringMonthCount > 1 ? 'passages' : 'passage'}
+                                      {prorataInfo.recurringMonthName ? ` · ${prorataInfo.recurringMonthName}` : ''})
                                     </span>
                                   ) : null}
                                 </div>
@@ -2604,13 +2614,16 @@ export default function DemandesEnAttente() {
                             </span>
                             {prorataInfo?.isProrata && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
-                                Prorata {prorataInfo.startMonthName} · {prorataInfo.startMonthCount} pass.
+                                Prorata {prorataInfo.startMonthName} · {prorataInfo.startMonthCount}{' '}
+                                {prorataInfo.startMonthCount > 1 ? 'passages' : 'passage'}
                               </span>
                             )}
                             {showRecurring && prorataInfo && prorataInfo.recurringMonthlyTotal !== null && (
                               <span className="text-[11px] font-semibold text-teal-800">
                                 Récurrent : {fmtNum(prorataInfo.recurringMonthlyTotal)} {unit}/mois
-                                {prorataInfo.recurringMonthCount ? ` (${prorataInfo.recurringMonthCount} pass.)` : ''}
+                                {prorataInfo.recurringMonthCount
+                                  ? ` (${prorataInfo.recurringMonthCount} ${prorataInfo.recurringMonthCount > 1 ? 'passages' : 'passage'})`
+                                  : ''}
                               </span>
                             )}
                             <button

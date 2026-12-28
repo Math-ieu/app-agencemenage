@@ -500,7 +500,7 @@ function PlacementCalc() {
   return (
     <div>
       <div style={s.subTabs}>
-        {[["flex", "Mise à disposition flexible"], ["g360", "Gestion 360 — all inclusive"]].map(([k, l]) => (
+        {[["flex", "Personnel de ménage dédié"], ["g360", "Nettoyage clé en main"]].map(([k, l]) => (
           <button key={k} onClick={() => setMode(k)}
             style={{ ...s.subTab, ...(mode === k ? s.subTabOn : {}) }}>{l}</button>
         ))}
@@ -634,7 +634,7 @@ function G360Calc() {
   return (
     <div>
       <FormulaBox>
-        <B>Gestion 360 :</B> L'agence pilote de A à Z — équipes, méthodes, produits, supervision, reporting. <B>Taux :</B> 45 DH/h/personne
+        <B>Nettoyage clé en main :</B> L'agence pilote de A à Z — équipes, méthodes, produits, supervision, reporting. <B>Taux :</B> 45 DH/h/personne
         <br /><span style={{ fontSize: 10, display: "block", marginTop: 3 }}>Inclus : tenues, check-lists qualité, remplacement le jour même, SLA réclamations 24h, reporting mensuel. Supervision gratuite dès 3 personnes.</span>
       </FormulaBox>
       <div style={s.grid2}>
@@ -708,7 +708,7 @@ const TABS = [
   { id: "auxvie", label: "Auxiliaire de vie", badge: "Particulier" },
   { id: "sinistre", label: "Post-sinistre", badge: "Particulier / Entreprise" },
   { id: "bureaux", label: "Bureaux", badge: "Entreprise" },
-  { id: "placement", label: "Gestion RH & 360°", badge: "Entreprise" },
+  { id: "placement", label: "Personnel dédié & Clé en main", badge: "Entreprise" },
 ];
 
 const PANELS: Record<string, React.ComponentType> = { 

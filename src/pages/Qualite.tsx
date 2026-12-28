@@ -163,7 +163,7 @@ export default function Qualite() {
   }
 
   const SelectFilter = ({ value, onChange, children }: any) => (
-    <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+    <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', flex: '1 1 160px', minWidth: 0, maxWidth: '100%' }}>
       <select
         value={value}
         onChange={onChange}
@@ -179,7 +179,8 @@ export default function Qualite() {
           cursor: 'pointer',
           outline: 'none',
           boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
-          minWidth: 170,
+          width: '100%',
+          minWidth: 0,
         }}
       >
         {children}
@@ -374,6 +375,9 @@ export default function Qualite() {
         border: '1px solid #f1f5f9',
         boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
         overflow: 'hidden',
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
       }}>
         {/* Filters bar */}
         <div style={{

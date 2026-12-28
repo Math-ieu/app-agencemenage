@@ -51,12 +51,20 @@ interface PlacementQuoteProps {
 }
 
 export default function PlacementQuote({ demande, onPrestationsChange }: PlacementQuoteProps) {
-  const initialMode = demande.formulaire_data?.service_type === 'premium' || demande.formulaire_data?.service_type === 'gestion360' ? 'g360' : 'flex';
+  const svcNorm = (demande.service || '').toLowerCase();
+  const initialMode =
+    demande.formulaire_data?.service_type === 'premium' ||
+    demande.formulaire_data?.service_type === 'gestion360' ||
+    svcNorm.includes('360') ||
+    svcNorm.includes('clé en main') ||
+    svcNorm.includes('cle en main')
+      ? 'g360'
+      : 'flex';
   const [mode, setMode] = useState(initialMode);
   return (
     <div className="quote-calculator">
       <div style={s.subTabs}>
-        {[["flex", "Flexible"], ["g360", "Gestion 360"]].map(([k, l]) => (
+        {[["flex", "Personnel de ménage dédié"], ["g360", "Nettoyage clé en main"]].map(([k, l]) => (
           <button key={k} onClick={() => setMode(k)}
             style={{ ...s.subTab, ...(mode === k ? s.subTabOn : {}) }}>{l}</button>
         ))}
@@ -386,7 +394,7 @@ function G360Calc({ demande, onPrestationsChange }: PlacementQuoteProps) {
       : `${hj}h/j × ${jsSem}j/sem${daysFormatted ? ` (${daysFormatted})` : ""} (${hm}h/mois)`;
 
     const prestations: QuotePrestationLine[] = [
-      { designation: `Gestion 360° — ${nbS} intervenante(s) — ${scheduleLabel}`, montant: Math.round(base) },
+      { designation: `Nettoyage clé en main — ${nbS} intervenante(s) — ${scheduleLabel}`, montant: Math.round(base) },
     ];
     if (frequencyDiscountMontant > 0) {
       prestations.push({ designation: `Remise abonnement (–10%)`, montant: -frequencyDiscountMontant, isReduction: true });
@@ -427,7 +435,7 @@ function G360Calc({ demande, onPrestationsChange }: PlacementQuoteProps) {
   return (
     <div>
       <FormulaBox>
-        <B>Gestion 360 :</B> L'agence pilote de A à Z — équipes, méthodes, produits, supervision, reporting. <B>Taux :</B> 45 DH/h/personne
+        <B>Nettoyage clé en main :</B> L'agence pilote de A à Z — équipes, méthodes, produits, supervision, reporting. <B>Taux :</B> 45 DH/h/personne
         <br /><span style={{ fontSize: 10, display: "block", marginTop: 3 }}>Inclus : tenues, check-lists qualité, remplacement le jour même, SLA réclamations 24h, reporting mensuel. Supervision gratuite dès 3 personnes.</span>
       </FormulaBox>
       <div style={s.grid2}>

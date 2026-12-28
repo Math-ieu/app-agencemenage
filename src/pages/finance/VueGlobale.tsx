@@ -240,8 +240,8 @@ const servicesBySegment: Record<'Particulier' | 'Entreprise', string[]> = {
     'Ménage de bureaux',
     'Ménage fin de chantier',
     'Ménage post-sinistre',
-    'Gestion RH',
-    'Gestion 360°',
+    'Personnel de ménage dédié',
+    'Nettoyage clé en main',
   ],
 };
 
