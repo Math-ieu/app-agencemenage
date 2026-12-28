@@ -2518,10 +2518,10 @@ export default function DemandesEnAttente() {
                     )}
                   </div>
                   {d.is_devis && (
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
                       <span className="text-[11px] font-semibold text-slate-600 font-mono">{formatDevisNumber(d.id)}</span>
                       <select
-                        className="text-[10px] border border-slate-200 rounded px-1.5 py-0.5 bg-white text-slate-700"
+                        className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-700 min-w-[140px] max-w-full"
                         value={d.devis_statut || 'brouillon'}
                         onChange={(e) => handleDevisStatutChange(d.id, e.target.value)}
                         title="Statut du devis"
@@ -3082,7 +3082,7 @@ export default function DemandesEnAttente() {
                             {editProrata.recurringMonthlyTotal !== null && (
                               <span className="block mt-0.5 text-slate-700">
                                 Montant mensuel récurrent : <strong>{editProrata.recurringMonthlyTotal.toLocaleString('fr-FR')} {unit}/mois</strong>
-                                {editProrata.recurringMonthCount ? ` (${editProrata.recurringMonthCount} passages${editProrata.recurringMonthName ? ` · ${editProrata.recurringMonthName}` : ''})` : ''}
+                                {editProrata.recurringMonthCount ? ` (${editProrata.recurringMonthCount} ${editProrata.recurringMonthCount > 1 ? 'passages' : 'passage'}${editProrata.recurringMonthName ? ` · ${editProrata.recurringMonthName}` : ''})` : ''}
                               </span>
                             )}
                           </div>
