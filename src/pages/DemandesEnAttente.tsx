@@ -2188,14 +2188,42 @@ export default function DemandesEnAttente() {
                             d.formulaire_data?.additionalServices?.baiesVitrees && 'Baies Vitrées',
                           ].filter(Boolean).join(', ') || 'Aucun'}
                         </span></div>
-                        {d.promo_code && (
-                          <div className="detail-item" style={{ gridColumn: 'span 2' }}>
-                            <span className="detail-label">Code promo :</span>
-                            <span className="detail-value text-green-600 fw-bold" style={{ color: '#16a34a' }}>
-                              Oui — {d.promo_code_name} ({d.promo_code_code})
-                            </span>
-                          </div>
-                        )}
+                        {(d.promo_code || d.formulaire_data?.server_pricing_v6?.promo) && (() => {
+                          const pV6 = d.formulaire_data?.server_pricing_v6?.promo;
+                          const ent = d.formulaire_data?.promo_entitlement;
+                          const entLabel =
+                            ent?.status === 'active'
+                              ? 'Droit acquis actif (renouvellement maintenu)'
+                              : ent?.status === 'revoked'
+                              ? 'Avantage perdu (interruption / résiliation)'
+                              : ent?.status === 'pending_confirmation'
+                              ? 'En attente de confirmation'
+                              : null;
+                          return (
+                            <div className="detail-item" style={{ gridColumn: 'span 2', flexDirection: 'column', alignItems: 'flex-start', gap: '0.2rem' }}>
+                              <div>
+                                <span className="detail-label">Code promo :</span>{' '}
+                                <span className="detail-value fw-bold" style={{ color: '#0f766e' }}>
+                                  {d.promo_code_code || pV6?.code}
+                                  {d.promo_code_name ? ` — ${d.promo_code_name}` : ''}
+                                  {pV6?.package_label ? ` (${pV6.package_label})` : ''}
+                                </span>
+                              </div>
+                              {pV6 && (
+                                <div style={{ fontSize: '0.78rem', color: '#334155' }}>
+                                  Tarif habituel comparable : <strong>{pV6.comparable_standard_total ?? pV6.total_before_promo} DH</strong>
+                                  {' · '}Économie réelle : <strong style={{ color: '#15803d' }}>−{pV6.discount_amount ?? 0} DH</strong>
+                                  {' · '}Final : <strong>{pV6.total_after_promo} DH</strong>
+                                </div>
+                              )}
+                              {entLabel && (
+                                <div style={{ fontSize: '0.75rem', color: ent?.status === 'revoked' ? '#b91c1c' : '#047857' }}>
+                                  Renouvellement : {entLabel}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>

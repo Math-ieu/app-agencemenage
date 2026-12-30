@@ -38,6 +38,15 @@ interface PromoCodeItem {
   message_promotionnel?: string;
   services?: string[];
   canaux?: string[];
+  villes?: string[];
+  modes_reservation?: string[];
+  minimum_commande?: number | null;
+  plafond_reduction?: number | null;
+  cumulable?: boolean;
+  preserve_on_renewal?: boolean;
+  min_passages_per_month?: number | null;
+  pricing_rules?: Record<string, any> | null;
+  version?: number;
 }
 
 interface CommercialGestureItem {
@@ -179,6 +188,14 @@ export default function Marketing() {
     statut_client: 'tous',
     services: [],
     canaux: [],
+    villes: [],
+    modes_reservation: [],
+    minimum_commande: '',
+    plafond_reduction: '',
+    cumulable: false,
+    preserve_on_renewal: false,
+    min_passages_per_month: '',
+    pricing_rules: {},
     message_promotionnel: '',
     date_debut: toInputDate(new Date()),
     date_fin: '',
@@ -354,35 +371,44 @@ export default function Marketing() {
       customer_status: customerLabel,
       services: promoForm.services,
       canaux: promoForm.canaux,
+      villes: promoForm.villes || [],
+      modes_reservation: promoForm.modes_reservation || [],
+      minimum_commande: promoForm.minimum_commande ? Number(promoForm.minimum_commande) : null,
+      plafond_reduction: promoForm.plafond_reduction ? Number(promoForm.plafond_reduction) : null,
+      cumulable: Boolean(promoForm.cumulable),
+      preserve_on_renewal: Boolean(promoForm.preserve_on_renewal),
+      min_passages_per_month: promoForm.min_passages_per_month ? Number(promoForm.min_passages_per_month) : null,
+      pricing_rules: promoForm.pricing_rules || {},
       message_promotionnel: promoForm.message_promotionnel,
       limit_uses: promoForm.limit_uses ? Number(promoForm.limit_uses) : null,
       one_use_per_client: promoForm.one_use_per_client,
     };
 
+    const resetPromoFormState: PromoFormState = {
+      nom: '', statut: 'brouillon', code_promo: '', promo_type: 'simple', type_reduction: 'pourcentage',
+      valeur_reduction: '', segment_client: 'particulier', statut_client: 'tous',
+      services: [], canaux: [], villes: [], modes_reservation: [],
+      minimum_commande: '', plafond_reduction: '', cumulable: false,
+      preserve_on_renewal: false, min_passages_per_month: '', pricing_rules: {},
+      message_promotionnel: '',
+      date_debut: toInputDate(new Date()), date_fin: '', date_indeterminee: false,
+      limit_uses: '', one_use_per_client: false,
+    };
+
     if (editingPromoId) {
       updatePromoCode(editingPromoId, payload).then((res) => {
         setPromoCodes((prev) => prev.map((x) => x.id === editingPromoId ? res.data : x));
-        setPromoForm({
-          nom: '', statut: 'brouillon', code_promo: '', promo_type: 'simple', type_reduction: 'pourcentage',
-          valeur_reduction: '', segment_client: 'particulier', statut_client: 'tous',
-          services: [], canaux: [], message_promotionnel: '',
-          date_debut: toInputDate(new Date()), date_fin: '', date_indeterminee: false,
-          limit_uses: '', one_use_per_client: false,
-        });
+        setPromoForm(resetPromoFormState);
         setEditingPromoId(null);
         setShowCreatePromo(false);
+        addToast('Code promo mis à jour.', 'success');
       }).catch(console.error);
     } else {
       createPromoCode(payload).then((res) => {
         setPromoCodes((prev) => [res.data, ...prev]);
-        setPromoForm({
-          nom: '', statut: 'brouillon', code_promo: '', promo_type: 'simple', type_reduction: 'pourcentage',
-          valeur_reduction: '', segment_client: 'particulier', statut_client: 'tous',
-          services: [], canaux: [], message_promotionnel: '',
-          date_debut: toInputDate(new Date()), date_fin: '', date_indeterminee: false,
-          limit_uses: '', one_use_per_client: false,
-        });
+        setPromoForm(resetPromoFormState);
         setShowCreatePromo(false);
+        addToast('Code promo enregistré.', 'success');
       }).catch(console.error);
     }
   };
@@ -518,7 +544,7 @@ export default function Marketing() {
         ? 'Gestes commerciaux'
         : activeTab === 'campagnes'
           ? 'Campagnes marketing'
-          : 'Attribution & ROAS (P2)';
+          : 'Attribution & ROAS';
 
   const createLabel =
     activeTab === 'codes'
@@ -792,6 +818,14 @@ export default function Marketing() {
                               statut_client: Object.entries(STATUTS_CLIENT_MAP).find(([, v]) => v === item.customer_status)?.[0] || 'tous',
                               services: item.services || [],
                               canaux: item.canaux || [],
+                              villes: item.villes || [],
+                              modes_reservation: item.modes_reservation || [],
+                              minimum_commande: item.minimum_commande != null ? String(item.minimum_commande) : '',
+                              plafond_reduction: item.plafond_reduction != null ? String(item.plafond_reduction) : '',
+                              cumulable: Boolean(item.cumulable),
+                              preserve_on_renewal: Boolean(item.preserve_on_renewal),
+                              min_passages_per_month: item.min_passages_per_month != null ? String(item.min_passages_per_month) : '',
+                              pricing_rules: item.pricing_rules || {},
                               message_promotionnel: item.message_promotionnel || '',
                               date_debut: item.valid_from,
                               date_fin: item.valid_until || '',

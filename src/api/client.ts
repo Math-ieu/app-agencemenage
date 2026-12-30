@@ -463,9 +463,12 @@ export const deleteBlogPost = (slug: string) =>
 
 // MARKETING
 export const getPromoCodes = (params?: Record<string, unknown>) => apiClient.get('/api/marketing/promos/', { params });
+export const getAm2027PromoPreset = () => apiClient.get('/api/marketing/promos/presets/am2027/');
 export const createPromoCode = (data: Record<string, unknown>) => apiClient.post('/api/marketing/promos/', data);
 export const updatePromoCode = (id: number, data: Record<string, unknown>) => apiClient.patch(`/api/marketing/promos/${id}/`, data);
 export const deletePromoCode = (id: number) => apiClient.delete(`/api/marketing/promos/${id}/`);
+export const simulateAbonnementRenewal = (id: number, params: { year: number; month: number; as_of_date?: string }) =>
+  apiClient.get(`/api/demandes/${id}/abonnements/simulate-renewal/`, { params });
 
 // FÊTES RELIGIEUSES / JOURS FÉRIÉS (Paramètres)
 export const getFetesReligieuses = (params?: Record<string, unknown>) => apiClient.get('/api/fetes-religieuses/', { params });

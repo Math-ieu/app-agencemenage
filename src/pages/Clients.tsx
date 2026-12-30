@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { encodeId } from '../utils/obfuscation';
 import { getClients, getUsers, updateClient, deleteClient, affecterClient, getClientAssignments } from '../api/client';
@@ -184,7 +185,14 @@ export default function Clients() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('tout');
-  const [activeDropdown, setActiveDropdown] = useState<{ type: 'actions' | 'more', id: number } | null>(null);
+  const [activeDropdown, setActiveDropdown] = useState<{
+    type: 'actions' | 'more' | 'mobile-actions';
+    id: number;
+    top?: number;
+    bottom?: number;
+    left?: number;
+    right?: number;
+  } | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const clientsTableWrapRef = useRef<HTMLDivElement>(null);
 
@@ -360,24 +368,71 @@ export default function Clients() {
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Element;
-      // Ne ferme pas si on clique à l'intérieur du container du menu (le bouton ou le menu lui-même)
-      if (target.closest && target.closest('.dropdown-container')) {
+      // Ne ferme pas si on clique à l'intérieur du bouton ou du menu portal lui-même
+      if (
+        target.closest &&
+        (target.closest('.dropdown-container') || target.closest('.clients-portal-dropdown'))
+      ) {
         return;
       }
       setActiveDropdown(null);
     };
-    
+
+    const handleViewportChange = () => {
+      setActiveDropdown(null);
+    };
+
+    const tableWrap = clientsTableWrapRef.current;
+
     if (activeDropdown !== null) {
       document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('resize', handleViewportChange);
+      window.addEventListener('scroll', handleViewportChange, true);
+      tableWrap?.addEventListener('scroll', handleViewportChange);
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      tableWrap?.removeEventListener('scroll', handleViewportChange);
+    };
   }, [activeDropdown]);
 
-  const toggleDropdown = (type: 'actions' | 'more', id: number) => {
+  const toggleDropdown = (
+    type: 'actions' | 'more' | 'mobile-actions',
+    id: number,
+    event: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    event.stopPropagation();
     if (activeDropdown?.type === type && activeDropdown?.id === id) {
       setActiveDropdown(null);
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const estimatedHeight = type === 'actions' ? 270 : 190;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+
+    const position = openUpward
+      ? { bottom: Math.max(8, window.innerHeight - rect.top + 6) }
+      : { top: Math.min(window.innerHeight - 40, rect.bottom + 6) };
+
+    if (type === 'actions') {
+      setActiveDropdown({
+        type,
+        id,
+        ...position,
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 230)),
+      });
     } else {
-      setActiveDropdown({ type, id });
+      setActiveDropdown({
+        type,
+        id,
+        ...position,
+        right: Math.max(8, window.innerWidth - rect.right),
+      });
     }
   };
 
@@ -668,7 +723,7 @@ export default function Clients() {
                 </tr>
               </thead>
               <tbody>
-                {clients.map((c, index) => (
+                {clients.map((c) => (
                   <tr
                     key={c.id}
                     className={getRowClass(c)}
@@ -689,13 +744,26 @@ export default function Clients() {
                         </Link>
                       ) : (
                         <div className="dropdown-container">
-                          <button className="actions-cell-btn" onClick={() => toggleDropdown('actions', c.id)}>
+                          <button className="actions-cell-btn" onClick={(e) => toggleDropdown('actions', c.id, e)}>
                             <Settings size={14} />
                             Actions
                           </button>
-                          {activeDropdown?.type === 'actions' && activeDropdown.id === c.id && (
-                            <div className="dropdown-menu" ref={dropdownRef} style={{ left: 0, right: 'auto', ...(clients.length >= 8 && index >= clients.length - 2 ? { top: 'auto', bottom: '100%' } : { top: '100%', bottom: 'auto' }) }}>
-                              <Link to={`/clients/${encodeId(c.id)}`} className="dropdown-item">
+                          {activeDropdown?.type === 'actions' && activeDropdown.id === c.id && createPortal(
+                            <div
+                              className="dropdown-menu clients-portal-dropdown"
+                              ref={dropdownRef}
+                              style={{
+                                position: 'fixed',
+                                zIndex: 9999,
+                                top: activeDropdown.top ?? 'auto',
+                                bottom: activeDropdown.bottom ?? 'auto',
+                                left: activeDropdown.left ?? 'auto',
+                                right: 'auto',
+                                marginTop: 0,
+                                marginBottom: 0,
+                              }}
+                            >
+                              <Link to={`/clients/${encodeId(c.id)}`} className="dropdown-item" onClick={() => setActiveDropdown(null)}>
                                 <UserIcon size={16} className="dropdown-item-icon" />
                                 <span>Compte client</span>
                               </Link>
@@ -731,7 +799,7 @@ export default function Clients() {
                                 </div>
                               )}
                               {hasPermission(user, 'geste_commercial') && (
-                                <Link to="/marketing" state={{ tab: 'gestes' }} className="dropdown-item">
+                                <Link to="/marketing" state={{ tab: 'gestes' }} className="dropdown-item" onClick={() => setActiveDropdown(null)}>
                                   <Slash size={16} className="dropdown-item-icon" />
                                   <span>Geste commercial</span>
                                 </Link>
@@ -745,7 +813,8 @@ export default function Clients() {
                                   </div>
                                 </>
                               )}
-                            </div>
+                            </div>,
+                            document.body
                           )}
                         </div>
                       )}
@@ -796,12 +865,26 @@ export default function Clients() {
                       {!c.is_blacklisted && (
                         <div className="table-inline-actions table-inline-actions-right">
                           <div className="dropdown-container">
-                            <button className="btn-more" onClick={() => toggleDropdown('more', c.id)}>
+                            <button className="btn-more" onClick={(e) => toggleDropdown('more', c.id, e)}>
                               <MoreVertical size={18} />
                             </button>
-                            {activeDropdown?.type === 'more' && activeDropdown.id === c.id && (
-                              <div className="dropdown-menu" ref={dropdownRef} style={{ minWidth: '160px', ...(clients.length >= 8 && index >= clients.length - 2 ? { top: 'auto', bottom: '100%' } : { top: '100%', bottom: 'auto' }) }}>
-                                <Link to={`/clients/${encodeId(c.id)}`} className="dropdown-item">
+                            {activeDropdown?.type === 'more' && activeDropdown.id === c.id && createPortal(
+                              <div
+                                className="dropdown-menu clients-portal-dropdown"
+                                ref={dropdownRef}
+                                style={{
+                                  position: 'fixed',
+                                  zIndex: 9999,
+                                  minWidth: '160px',
+                                  top: activeDropdown.top ?? 'auto',
+                                  bottom: activeDropdown.bottom ?? 'auto',
+                                  left: 'auto',
+                                  right: activeDropdown.right ?? 'auto',
+                                  marginTop: 0,
+                                  marginBottom: 0,
+                                }}
+                              >
+                                <Link to={`/clients/${encodeId(c.id)}`} className="dropdown-item" onClick={() => setActiveDropdown(null)}>
                                   <UserIcon size={16} className="dropdown-item-icon" />
                                   <span>Voir le compte</span>
                                 </Link>
@@ -816,7 +899,7 @@ export default function Clients() {
                                   </div>
                                 )}
                                 {hasPermission(user, 'geste_commercial') && (
-                                  <Link to="/marketing" state={{ tab: 'gestes' }} className="dropdown-item">
+                                  <Link to="/marketing" state={{ tab: 'gestes' }} className="dropdown-item" onClick={() => setActiveDropdown(null)}>
                                     <Slash size={16} className="dropdown-item-icon" />
                                     <span>Geste commercial</span>
                                   </Link>
@@ -830,7 +913,8 @@ export default function Clients() {
                                     </div>
                                   </>
                                 )}
-                              </div>
+                              </div>,
+                              document.body
                             )}
                           </div>
                         </div>
@@ -902,16 +986,16 @@ export default function Clients() {
                     <div className="dropdown-container">
                       <button
                         className="actions-cell-btn"
-                        onClick={() => toggleDropdown('actions', c.id)}
+                        onClick={(e) => toggleDropdown('mobile-actions', c.id, e)}
                       >
                         <Settings size={14} />
                         <span>Actions</span>
                       </button>
-                      {activeDropdown?.type === 'actions' && activeDropdown.id === c.id && (
+                      {activeDropdown?.type === 'mobile-actions' && activeDropdown.id === c.id && (
                         <div
                           className="dropdown-menu"
                           ref={dropdownRef}
-                          style={{ right: 0, left: 'auto', bottom: '100%', top: 'auto' }}
+                          style={{ right: 0, left: 'auto', bottom: '100%', top: 'auto', zIndex: 9999 }}
                         >
                           <Link to={`/clients/${encodeId(c.id)}`} className="dropdown-item">
                             <UserIcon size={16} className="dropdown-item-icon" />
