@@ -93,9 +93,10 @@ const STATUT_LABELS: Record<StatutFiletLinge, string> = {
   compte_runner: '1. Compté Runner',
   en_laverie: '2. Reçu Laverie',
   en_traitement: '3. En Lavage',
-  pret: '4. Prêt au Dépôt',
-  remis_runner: '5. Remis Runner',
-  depose: '6. Déposé Client',
+  en_sechage: '4. En Séchage / Repassage',
+  pret: '5. Prêt au Dépôt',
+  remis_runner: '6. Remis Runner',
+  depose: '7. Déposé Client',
 };
 
 const MOTIF_LABELS: Record<MotifObservationLinge, string> = {

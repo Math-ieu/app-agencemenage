@@ -427,14 +427,14 @@
 /* Kanban 4 Columns */
 .la-kanban-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1rem;
+  grid-template-columns: repeat(5, minmax(220px, 1fr));
+  gap: 0.85rem;
   overflow-x: auto;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .la-kanban-grid {
-    grid-template-columns: repeat(4, 260px);
+    grid-template-columns: repeat(5, 240px);
   }
 }
 

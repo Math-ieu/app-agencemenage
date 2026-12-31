@@ -36,8 +36,6 @@ import {
   forcerPrixCommandeAirbnb,
   remonterTdbCommande,
   demarrerCommandeAirbnb,
-  assignerCommandeAirbnb,
-  getSuggestionsIntervenantes,
   cloturerCommandeAirbnb,
   validerRemiseEnEtat,
   transmettreRemiseEnEtat,
@@ -61,7 +59,6 @@ import {
   extractResults,
   resolveAirbnbMediaUrl,
 } from '../../api/airbnb';
-import { getUsers } from '../../api/client';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import type {
@@ -71,10 +68,8 @@ import type {
   SignalementCommande,
   ObjetTrouve,
   JournalAuditAirbnb,
-  SuggestionIntervenante,
   MotifSignalementCommande,
 } from '../../types/airbnb';
-import type { User } from '../../types';
 import { AirbnbPhotoUploader } from '../../components/airbnb/AirbnbPhotoUploader';
 import './AirbnbCore.css';
 import './DossierCommande.css';
@@ -214,15 +209,6 @@ export default function DossierCommandeView() {
   // List filters
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
-
-  // Assign Modal
-  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
-  const [suggestions, setSuggestions] = useState<SuggestionIntervenante[]>([]);
-  const [runners, setRunners] = useState<User[]>([]);
-  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
-  const [assignInterv1, setAssignInterv1] = useState<string>('');
-  const [assignInterv2, setAssignInterv2] = useState<string>('');
-  const [assignRunner, setAssignRunner] = useState<string>('');
 
   // Cloture 4/4 Photos Modal / Form
   const [cloturePhotos, setCloturePhotos] = useState<string[]>(['', '', '', '']);
@@ -417,66 +403,7 @@ export default function DossierCommandeView() {
     }
   };
 
-  const handleOpenAssignModal = async () => {
-    if (!activeCmd) return;
-    setIsAssignModalOpen(true);
-    setAssignInterv1(activeCmd.intervenante ? String(activeCmd.intervenante) : '');
-    setAssignInterv2(activeCmd.intervenante_2 ? String(activeCmd.intervenante_2) : '');
-    setAssignRunner(activeCmd.runner ? String(activeCmd.runner) : '');
-    setLoadingSuggestions(true);
-    try {
-      const [sugRes, runnersRes] = await Promise.all([
-        getSuggestionsIntervenantes({ commande_id: activeCmd.id }),
-        getUsers({ role: 'runner' }).catch(() => ({ data: [] })),
-      ]);
-      const sugs = sugRes.data?.suggestions || extractResults<SuggestionIntervenante>(sugRes.data);
-      setSuggestions(sugs);
-      const runList = extractResults<User>(runnersRes.data);
-      setRunners(runList.filter((u) => (u.role || '').toLowerCase() === 'runner'));
-    } catch (err) {
-      addToast(
-        getApiErrorMessage(err, 'Impossible de charger les suggestions d’intervenantes.'),
-        'error'
-      );
-    } finally {
-      setLoadingSuggestions(false);
-    }
-  };
-
   const isVilla = activeCmd?.bien_details?.typologie === 'villa_riad';
-
-  const handleConfirmAssign = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeCmd) return;
-    if (!assignInterv1) {
-      addToast('Veuillez sélectionner une intervenante principale.', 'error');
-      return;
-    }
-    if (isVilla && !assignInterv2) {
-      addToast('Villa / Riad : une 2e intervenante est obligatoire.', 'error');
-      return;
-    }
-    if (isVilla && assignInterv1 === assignInterv2) {
-      addToast('Veuillez choisir deux intervenantes distinctes pour une Villa / Riad.', 'error');
-      return;
-    }
-
-    setActionBusy(true);
-    try {
-      await assignerCommandeAirbnb(activeCmd.id, {
-        intervenante_id: Number(assignInterv1),
-        intervenante_2_id: isVilla && assignInterv2 ? Number(assignInterv2) : null,
-        runner_id: assignRunner ? Number(assignRunner) : null,
-      });
-      addToast('Équipe assignée avec succès.', 'success');
-      setIsAssignModalOpen(false);
-      await refreshActiveDossier();
-    } catch (err) {
-      addToast(getApiErrorMessage(err, 'Erreur lors de l’assignation de l’équipe.'), 'error');
-    } finally {
-      setActionBusy(false);
-    }
-  };
 
   const uploadedClotureCount = cloturePhotos.filter((p) => p.trim().length > 0).length;
 
@@ -982,13 +909,12 @@ export default function DossierCommandeView() {
 
             {['confirmee', 'saisie', 'remontee_tdb', 'assignee'].includes(activeCmd.statut) &&
               canOpsExecute && (
-                <button
+                <Link
+                  to={`/dashboard?type=airbnb&airbnb_date=${activeCmd.date_prestation}`}
                   className="dc-btn primary"
-                  disabled={actionBusy}
-                  onClick={handleOpenAssignModal}
                 >
-                  <UserPlus size={15} /> Affecter équipe
-                </button>
+                  <UserPlus size={15} /> Assigner au TDB principal
+                </Link>
               )}
 
             {activeCmd.statut === 'assignee' && canOpsExecute && (
@@ -1247,13 +1173,13 @@ export default function DossierCommandeView() {
                     <UserPlus size={17} color="#00473E" />
                     <span>Affectation Équipe</span>
                     {canOpsExecute && (
-                      <button
+                      <Link
+                        to={`/dashboard?type=airbnb&airbnb_date=${activeCmd.date_prestation}`}
                         className="dc-btn sm primary"
                         style={{ marginLeft: 'auto' }}
-                        onClick={handleOpenAssignModal}
                       >
-                        Modifier / Assigner
-                      </button>
+                        Assigner au TDB principal
+                      </Link>
                     )}
                   </div>
 
@@ -2165,141 +2091,6 @@ export default function DossierCommandeView() {
             </div>
           )}
         </>
-      )}
-
-      {/* ==================== MODAL AFFECTATION ÉQUIPE (SUGGESTIONS) ==================== */}
-      {isAssignModalOpen && activeCmd && (
-        <div className="dc-modal-overlay" onClick={() => setIsAssignModalOpen(false)}>
-          <div className="dc-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 680 }}>
-            <div className="dc-modal-header">
-              <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
-                Affecter l’équipe — {activeCmd.numero}
-              </h2>
-              <button className="cb-modal-close" onClick={() => setIsAssignModalOpen(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleConfirmAssign}>
-              <div
-                className="dc-modal-body"
-                style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
-              >
-                {isVilla && (
-                  <div className="dc-alert-strip info">
-                    <AlertTriangle size={16} />
-                    <span>
-                      <strong>Villa / Riad :</strong> Sélectionnez obligatoirement une Intervenante 1
-                      et une Intervenante 2 distincte.
-                    </span>
-                  </div>
-                )}
-
-                <div>
-                  <div className="dc-field-label">
-                    Suggestions intelligentes (Continuité · Zone · Charge)
-                  </div>
-                  {loadingSuggestions ? (
-                    <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
-                      Calcul des disponibilités...
-                    </div>
-                  ) : suggestions.length === 0 ? (
-                    <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
-                      Aucune intervenante suggérée disponible.
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.5rem',
-                        maxHeight: 260,
-                        overflowY: 'auto',
-                      }}
-                    >
-                      {suggestions.map((s) => {
-                        const sid = String(s.id);
-                        const isSel1 = assignInterv1 === sid;
-                        const isSel2 = assignInterv2 === sid;
-                        const hasConflit = !s.disponible || (s.conflits && s.conflits.length > 0);
-                        return (
-                          <div
-                            key={s.id}
-                            className={`dc-suggestion-row ${isSel1 || isSel2 ? 'selected' : ''} ${
-                              hasConflit ? 'conflict' : ''
-                            }`}
-                          >
-                            <div>
-                              <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
-                                {s.full_name} &middot; Score {s.score}
-                              </div>
-                              <div style={{ fontSize: '0.75rem', color: '#475569' }}>
-                                {s.continuite_bien} passage(s) sur ce bien &middot;{' '}
-                                {s.same_quartier || s.zone_recente ? 'Même zone' : 'Autre zone'}{' '}
-                                &middot; {s.charge_jour} mission(s) le jour J
-                                {hasConflit && (
-                                  <span style={{ color: '#dc2626', fontWeight: 700 }}>
-                                    {' '}
-                                    &middot; Conflit / Indisponible
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button
-                                type="button"
-                                className={`dc-btn sm ${isSel1 ? 'primary' : ''}`}
-                                onClick={() => setAssignInterv1(sid)}
-                              >
-                                {isSel1 ? 'Interv. 1 ✓' : 'Interv. 1'}
-                              </button>
-                              {isVilla && (
-                                <button
-                                  type="button"
-                                  className={`dc-btn sm ${isSel2 ? 'teal' : ''}`}
-                                  onClick={() => setAssignInterv2(sid)}
-                                >
-                                  {isSel2 ? 'Interv. 2 ✓' : 'Interv. 2'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="dc-field-label">Runner Linge (optionnel si sans linge)</label>
-                  <select
-                    className="dc-select"
-                    value={assignRunner}
-                    onChange={(e) => setAssignRunner(e.target.value)}
-                  >
-                    <option value="">-- Aucun / Non modifié --</option>
-                    {runners.map((r) => (
-                      <option key={r.id} value={String(r.id)}>
-                        {r.full_name || `${r.first_name} ${r.last_name}`} ({r.email})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="dc-modal-footer">
-                <button
-                  type="button"
-                  className="dc-btn"
-                  onClick={() => setIsAssignModalOpen(false)}
-                >
-                  Annuler
-                </button>
-                <button type="submit" className="dc-btn primary" disabled={actionBusy}>
-                  <CheckCircle2 size={15} /> Confirmer l’assignation
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
 
       {/* ==================== MODAL CLÔTURE RAPIDE 4/4 ==================== */}

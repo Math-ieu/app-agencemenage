@@ -362,6 +362,9 @@ export const recevoirLaverieFilet = (
 export const marquerLavageFilet = (id: string) =>
   apiClient.post<{ success: boolean; statut: string }>(`/api/airbnb/filets/${id}/marquer_lavage/`);
 
+export const marquerSechageFilet = (id: string) =>
+  apiClient.post<{ success: boolean; statut: string }>(`/api/airbnb/filets/${id}/marquer_sechage/`);
+
 export const marquerPretFilet = (id: string) =>
   apiClient.post<{ success: boolean; statut: string }>(`/api/airbnb/filets/${id}/marquer_pret/`);
 

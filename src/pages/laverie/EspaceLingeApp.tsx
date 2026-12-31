@@ -4,9 +4,11 @@ import { useToastStore } from '../../store/toast';
 import {
   getFiletsLinge,
   getObservationsLinge,
+  getTourneeRunner,
   recevoirLaverieFilet,
   figerMontantLinge,
   marquerLavageFilet,
+  marquerSechageFilet,
   marquerPretFilet,
   remettreRunnerFilet,
   arbitrerEcartLinge,
@@ -19,6 +21,7 @@ import type {
   FiletLinge,
   MotifObservationLinge,
   ObservationLinge,
+  TourneeRunnerResponse,
 } from '../../types/airbnb';
 import { AirbnbPhotoUploader } from '../../components/airbnb/AirbnbPhotoUploader';
 import {
@@ -37,6 +40,8 @@ import {
   X,
   ArrowRight,
   ShieldAlert,
+  Calendar,
+  Wind,
 } from 'lucide-react';
 import './EspaceLingeApp.css';
 
@@ -171,11 +176,31 @@ function formatDateTimeFr(iso?: string | null): string {
   });
 }
 
+function escapeHtml(raw: string): string {
+  return String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getTomorrowYmd(): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + 1);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export default function EspaceLingeApp() {
   const { user, logout } = useAuthStore();
   const addToast = useToastStore((s) => s.addToast);
 
-  const [activeTab, setActiveTab] = useState<'reception' | 'lavage' | 'ecarts' | 'observations'>(
+  const tomorrowYmd = useMemo(() => getTomorrowYmd(), []);
+
+  const [activeTab, setActiveTab] = useState<'reception' | 'lavage' | 'demain' | 'ecarts' | 'observations'>(
     'reception'
   );
   const [loading, setLoading] = useState(true);
@@ -183,6 +208,7 @@ export default function EspaceLingeApp() {
 
   const [filets, setFilets] = useState<FiletLinge[]>([]);
   const [observations, setObservations] = useState<ObservationLinge[]>([]);
+  const [tomorrowTournee, setTomorrowTournee] = useState<TourneeRunnerResponse | null>(null);
   const [selectedFiletId, setSelectedFiletId] = useState<string | null>(null);
 
   // Moment 3 Recomptage state
@@ -221,11 +247,16 @@ export default function EspaceLingeApp() {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       try {
-        const [fRes, oRes] = await Promise.all([getFiletsLinge(), getObservationsLinge()]);
+        const [fRes, oRes, tomRes] = await Promise.all([
+          getFiletsLinge(),
+          getObservationsLinge(),
+          getTourneeRunner({ date: tomorrowYmd }).catch(() => null),
+        ]);
         const loadedFilets = extractResults<FiletLinge>(fRes.data);
         const loadedObs = extractResults<ObservationLinge>(oRes.data);
         setFilets(loadedFilets);
         setObservations(loadedObs);
+        setTomorrowTournee(tomRes?.data || null);
       } catch (err: any) {
         console.error('Erreur chargement espace linge:', err);
         addToast(
@@ -263,9 +294,17 @@ export default function EspaceLingeApp() {
   const lavageFilets = useMemo(
     () =>
       filets.filter((f) =>
-        ['en_laverie', 'en_traitement', 'pret', 'remis_runner'].includes(f.statut)
+        ['en_laverie', 'en_traitement', 'en_sechage', 'pret', 'remis_runner'].includes(f.statut)
       ),
     [filets]
+  );
+
+  const tomorrowDeposits = useMemo(
+    () =>
+      (tomorrowTournee?.missions_runner || []).filter(
+        (m) => m.nature_linge === 'depot_ramassage' || m.nature_linge === 'depot_seul'
+      ),
+    [tomorrowTournee]
   );
 
   const ecartFilets = useMemo(
@@ -413,13 +452,16 @@ export default function EspaceLingeApp() {
   // ── Workflow Transitions ───────────────────────────────────────────────────
   const handleWorkflowStep = async (
     filet: FiletLinge,
-    step: 'lavage' | 'pret' | 'remettre'
+    step: 'lavage' | 'sechage' | 'pret' | 'remettre'
   ) => {
     setWorkflowActionId(filet.id);
     try {
       if (step === 'lavage') {
         await marquerLavageFilet(filet.id);
         addToast(`${filet.code_filet} passé en lavage / traitement.`, 'success');
+      } else if (step === 'sechage') {
+        await marquerSechageFilet(filet.id);
+        addToast(`${filet.code_filet} passé en séchage / repassage.`, 'success');
       } else if (step === 'pret') {
         await marquerPretFilet(filet.id);
         addToast(`${filet.code_filet} marqué Prêt au départ.`, 'success');
@@ -433,6 +475,95 @@ export default function EspaceLingeApp() {
     } finally {
       setWorkflowActionId(null);
     }
+  };
+
+  // ── Print Plaque d'identification filet (F-11 — ZÉRO prix / ZÉRO adresse) ──
+  const handlePrintPlaque = (f: FiletLinge) => {
+    const counts = normalizeCountsDict(
+      f.comptage_laverie && Object.keys(f.comptage_laverie).length > 0
+        ? f.comptage_laverie
+        : f.comptage_runner
+    );
+    const itemsHtml = Object.entries(counts)
+      .map(
+        ([k, qty]) =>
+          `<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(formatArticleLabel(k))}</td><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${qty}</td></tr>`
+      )
+      .join('');
+    const w = window.open('', '_blank', 'width=460,height=620');
+    if (!w) {
+      addToast('Autorisez les fenêtres pop-up pour imprimer la plaque.', 'warning');
+      return;
+    }
+    w.document.write(`<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Plaque ${escapeHtml(f.code_filet || f.bien_code || 'Filet')}</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 20px; color: #0f172a; }
+  .box { border: 2px solid #00473e; border-radius: 10px; padding: 16px; }
+  .code { font-size: 28px; font-weight: 900; color: #00473e; letter-spacing: 1px; }
+  .sac { font-size: 15px; font-weight: 700; margin-top: 4px; color: #334155; }
+  .kpi { margin: 12px 0; padding: 10px; background: #f1f5f9; border-radius: 6px; font-size: 14px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  .foot { margin-top: 14px; font-size: 11px; color: #64748b; text-align: center; }
+</style></head><body>
+  <div class="box">
+    <div style="font-size:11px;text-transform:uppercase;color:#64748b;font-weight:700;">Plaque d'identification Laverie</div>
+    <div class="code">${escapeHtml(f.bien_code || 'BIEN')}</div>
+    <div class="sac">Filet : ${escapeHtml(f.code_filet || f.id)}</div>
+    <div class="kpi">${f.total_pieces} pièce(s) · ${f.sets_calcules} set(s) complet(s) + ${f.pieces_supp_calculees} hors-set</div>
+    ${itemsHtml ? `<table><thead><tr><th style="text-align:left;padding:4px 8px;border-bottom:2px solid #cbd5e1;">Article</th><th style="text-align:right;padding:4px 8px;border-bottom:2px solid #cbd5e1;">Qté</th></tr></thead><tbody>${itemsHtml}</tbody></table>` : ''}
+    <div class="foot">Agence Ménage · Blanchisserie (Document interne sans tarif ni adresse)</div>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body></html>`);
+    w.document.close();
+  };
+
+  // ── Print Feuille de route demain (F-11 — ZÉRO prix / ZÉRO adresse) ────────
+  const handlePrintFeuilleRouteDemain = () => {
+    const alertMap = new Map(
+      (tomorrowTournee?.alertes_filets_non_prets || []).map((a) => [a.commande_id, a.message])
+    );
+    const rowsHtml = tomorrowDeposits
+      .map((cmd) => {
+        const readyFilets = filets.filter(
+          (f) => f.bien === cmd.bien && (f.statut === 'pret' || f.statut === 'remis_runner')
+        );
+        const alertMsg = alertMap.get(cmd.id);
+        const statutTxt = alertMsg
+          ? `NON PRÊT (${alertMsg})`
+          : readyFilets.length > 0
+          ? `PRÊT (${readyFilets.map((f) => f.code_filet).join(', ')})`
+          : 'À vérifier';
+        return `<tr>
+          <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-weight:700;">${escapeHtml(cmd.bien_code || '')}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(cmd.numero)}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(cmd.heure_prestation?.slice(0, 5) || '--:--')}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(cmd.runner_name || 'Non assigné')}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-weight:700;">${escapeHtml(statutTxt)}</td>
+        </tr>`;
+      })
+      .join('');
+    const w = window.open('', '_blank', 'width=760,height=640');
+    if (!w) {
+      addToast('Autorisez les fenêtres pop-up pour imprimer la feuille de route.', 'warning');
+      return;
+    }
+    w.document.write(`<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Feuille de route laverie — ${escapeHtml(tomorrowYmd)}</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
+  h1 { color: #00473e; font-size: 20px; margin: 0 0 6px; }
+  p { color: #64748b; font-size: 13px; margin: 0 0 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px; background: #f1f5f9; border-bottom: 2px solid #cbd5e1; }
+</style></head><body>
+  <h1>Feuille de route Laverie — Filets à remettre demain (${escapeHtml(tomorrowYmd)})</h1>
+  <p>${tomorrowDeposits.length} dépôt(s) prévu(s) · Document interne sans tarif ni adresse client.</p>
+  <table><thead><tr><th>Bien</th><th>Commande</th><th>Heure</th><th>Runner</th><th>Statut Filet</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="5" style="padding:12px;text-align:center;">Aucun dépôt prévu demain.</td></tr>'}</tbody></table>
+  <script>window.onload = function() { window.print(); };</script>
+</body></html>`);
+    w.document.close();
   };
 
   // ── Arbitration ────────────────────────────────────────────────────────────
@@ -599,6 +730,14 @@ export default function EspaceLingeApp() {
           </span>
         )}
 
+        {f.bien_sets_rechange_client !== undefined &&
+          f.bien_sets_rechange_client !== null &&
+          f.bien_sets_rechange_client < 3 && (
+            <span className="la-pill warn" style={{ width: 'fit-content' }}>
+              ⚠ Stock &lt; 3 sets ({f.bien_sets_rechange_client} set(s))
+            </span>
+          )}
+
         {obsCount > 0 && (
           <span className="la-pill danger" style={{ width: 'fit-content' }}>
             {obsCount} observation(s) linge abîmé
@@ -640,6 +779,31 @@ export default function EspaceLingeApp() {
           )}
 
           {f.statut === 'en_traitement' && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleWorkflowStep(f, 'sechage')}
+                disabled={workflowActionId === f.id}
+                className="la-btn-secondary"
+                style={{ padding: '0.45rem 0.7rem', fontSize: '0.76rem' }}
+              >
+                <Wind size={13} />
+                <span>Passer en séchage</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleWorkflowStep(f, 'pret')}
+                disabled={workflowActionId === f.id || hasUnresolvedEcart}
+                className="la-btn-primary"
+                style={{ padding: '0.45rem 0.7rem', fontSize: '0.76rem' }}
+              >
+                <CheckCircle2 size={13} />
+                <span>Marquer Prêt</span>
+              </button>
+            </>
+          )}
+
+          {f.statut === 'en_sechage' && (
             <button
               type="button"
               onClick={() => handleWorkflowStep(f, 'pret')}
@@ -674,6 +838,17 @@ export default function EspaceLingeApp() {
                 : 'En attente de confirmation bureau'}
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => handlePrintPlaque(f)}
+            className="la-btn-secondary"
+            style={{ padding: '0.38rem 0.65rem', fontSize: '0.73rem' }}
+            title="Imprimer la plaque d'identification (sans tarif ni adresse)"
+          >
+            <Printer size={12} />
+            <span>Imprimer plaque</span>
+          </button>
         </div>
       </div>
     );
@@ -737,8 +912,20 @@ export default function EspaceLingeApp() {
             className={`la-subtab-btn ${activeTab === 'lavage' ? 'active' : ''}`}
           >
             <Shirt size={16} />
-            <span>En lavage &amp; Prêts</span>
+            <span>Kanban Lavage (5 étapes)</span>
             <span className="la-tab-count">{lavageFilets.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('demain')}
+            className={`la-subtab-btn ${activeTab === 'demain' ? 'active' : ''}`}
+          >
+            <Calendar size={16} />
+            <span>À remettre demain</span>
+            <span className={`la-tab-count ${(tomorrowTournee?.alertes_filets_non_prets?.length || 0) > 0 ? 'alert' : ''}`}>
+              {tomorrowDeposits.length}
+            </span>
           </button>
 
           <button
@@ -1056,13 +1243,13 @@ export default function EspaceLingeApp() {
             )}
 
             {/* ================================================================= */}
-            {/* TAB 2 : EN LAVAGE & PRÊTS (KANBAN WORKFLOW)                       */}
+            {/* TAB 2 : KANBAN LAVAGE 5 COLONNES (F-11)                           */}
             {/* ================================================================= */}
             {activeTab === 'lavage' && (
               <div className="la-kanban-grid">
                 <div className="la-kanban-col">
                   <div className="la-kanban-head">
-                    <span>1. Reçu en laverie</span>
+                    <span>1. Reçu / Contrôlé</span>
                     <span>{filets.filter((f) => f.statut === 'en_laverie').length}</span>
                   </div>
                   <div className="la-kanban-body">
@@ -1074,7 +1261,7 @@ export default function EspaceLingeApp() {
 
                 <div className="la-kanban-col">
                   <div className="la-kanban-head">
-                    <span>2. En lavage / Trait.</span>
+                    <span>2. En lavage</span>
                     <span>{filets.filter((f) => f.statut === 'en_traitement').length}</span>
                   </div>
                   <div className="la-kanban-body">
@@ -1086,7 +1273,19 @@ export default function EspaceLingeApp() {
 
                 <div className="la-kanban-col">
                   <div className="la-kanban-head">
-                    <span>3. Prêt au départ</span>
+                    <span>3. Séchage / Repassage</span>
+                    <span>{filets.filter((f) => f.statut === 'en_sechage').length}</span>
+                  </div>
+                  <div className="la-kanban-body">
+                    {filets
+                      .filter((f) => f.statut === 'en_sechage')
+                      .map((f) => renderKanbanCard(f))}
+                  </div>
+                </div>
+
+                <div className="la-kanban-col">
+                  <div className="la-kanban-head">
+                    <span>4. Prêt au départ</span>
                     <span>{filets.filter((f) => f.statut === 'pret').length}</span>
                   </div>
                   <div className="la-kanban-body">
@@ -1098,7 +1297,7 @@ export default function EspaceLingeApp() {
 
                 <div className="la-kanban-col">
                   <div className="la-kanban-head">
-                    <span>4. Remis au runner</span>
+                    <span>5. Remis au runner</span>
                     <span>{filets.filter((f) => f.statut === 'remis_runner').length}</span>
                   </div>
                   <div className="la-kanban-body">
@@ -1107,6 +1306,120 @@ export default function EspaceLingeApp() {
                       .map((f) => renderKanbanCard(f))}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 2B : FILETS À REMETTRE DEMAIN (F-11)                          */}
+            {/* ================================================================= */}
+            {activeTab === 'demain' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div
+                  className="la-card"
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
+                  }}
+                >
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#00473e' }}>
+                      Filets à remettre au runner demain ({tomorrowYmd})
+                    </h2>
+                    <div style={{ fontSize: '0.8rem', color: '#6b7671', marginTop: 3 }}>
+                      {tomorrowDeposits.length} dépôt(s) planifié(s) ·{' '}
+                      {tomorrowTournee?.alertes_filets_non_prets?.length || 0} alerte(s) filet non prêt
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePrintFeuilleRouteDemain}
+                    className="la-btn-primary"
+                  >
+                    <Printer size={15} />
+                    <span>Imprimer feuille de route demain</span>
+                  </button>
+                </div>
+
+                {(tomorrowTournee?.alertes_filets_non_prets?.length || 0) > 0 && (
+                  <div className="la-banner danger">
+                    <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <strong>
+                        {tomorrowTournee?.alertes_filets_non_prets.length} dépôt(s) de demain sans filet prêt !
+                      </strong>
+                      <div>
+                        Priorisez ces logements dans le Kanban Lavage avant la remise runner du matin.
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {tomorrowDeposits.length === 0 ? (
+                  <div className="la-empty">
+                    <CheckCircle2 size={28} color="#1c7a4d" style={{ margin: '0 auto 0.5rem' }} />
+                    <div style={{ fontWeight: 700, color: '#141b1a' }}>
+                      Aucun dépôt de linge prévu pour demain ({tomorrowYmd})
+                    </div>
+                  </div>
+                ) : (
+                  <div className="la-card">
+                    <div className="la-table-wrap">
+                      <table className="la-table">
+                        <thead>
+                          <tr>
+                            <th>Code Bien</th>
+                            <th>Commande</th>
+                            <th>Heure</th>
+                            <th>Runner</th>
+                            <th>Filet(s) Prêt(s)</th>
+                            <th>Statut Préparation</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tomorrowDeposits.map((cmd) => {
+                            const readyList = filets.filter(
+                              (f) =>
+                                f.bien === cmd.bien &&
+                                (f.statut === 'pret' || f.statut === 'remis_runner')
+                            );
+                            const alerte = tomorrowTournee?.alertes_filets_non_prets?.find(
+                              (a) => a.commande_id === cmd.id
+                            );
+                            return (
+                              <tr key={cmd.id} className={alerte ? 'diff-row' : ''}>
+                                <td>
+                                  <span className="la-code-badge">{cmd.bien_code || 'BIEN'}</span>
+                                </td>
+                                <td>
+                                  <strong>{cmd.numero}</strong>
+                                </td>
+                                <td>{cmd.heure_prestation?.slice(0, 5) || '—'}</td>
+                                <td>{cmd.runner_name || 'Non assigné'}</td>
+                                <td>
+                                  {readyList.length > 0
+                                    ? readyList
+                                        .map((f) => `${f.code_filet} (${f.total_pieces} pcs)`)
+                                        .join(', ')
+                                    : 'Aucun filet prêt'}
+                                </td>
+                                <td>
+                                  {alerte ? (
+                                    <span className="la-pill danger">⚠ Non prêt</span>
+                                  ) : (
+                                    <span className="la-pill ok">✓ Prêt au départ</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

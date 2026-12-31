@@ -24,6 +24,8 @@ export interface Client {
   whatsapp?: string;
   assigned_commercial?: string;
   assigned_commercial_name?: string;
+  assigned_commercial_phone?: string;
+  assigned_commercial_email?: string;
   commercial_name?: string;
   email: string;
   segment: 'particulier' | 'entreprise';

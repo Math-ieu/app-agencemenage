@@ -22,7 +22,6 @@ import {
 import {
   accordClientSignalement,
   arbitrerSignalement,
-  assignerCommandeAirbnb,
   cloreSignalement,
   cloturerCommandeAirbnb,
   createObjetTrouve,
@@ -30,13 +29,11 @@ import {
   downloadFicheMissionPdf,
   extractResults,
   getBiens,
-  getCommandeAirbnb,
   getCommandesAirbnb,
   getCurrentAirbnbConfig,
   getObjetsTrouves,
   getPlanningGrid,
   getSignalementsCommande,
-  getSuggestionsIntervenantes,
   getTdbInterventions,
   mettreEnSecuriteObjetTrouve,
   notifierClientObjetTrouve,
@@ -46,17 +43,14 @@ import {
   transmettreSignalementClient,
   validerSignalement,
 } from '../../api/airbnb';
-import { getUsers } from '../../api/client';
 import { AirbnbPhotoUploader } from '../../components/airbnb/AirbnbPhotoUploader';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
-import type { User } from '../../types';
 import type {
   Bien,
   CommandeAirbnb,
   ObjetTrouve,
   SignalementCommande,
-  SuggestionIntervenante,
   TdbInterventionsResponse,
 } from '../../types/airbnb';
 import './AirbnbCore.css';
@@ -261,24 +255,12 @@ export function PlanningExecutionView() {
   const [signalements, setSignalements] = useState<SignalementCommande[]>([]);
   const [cmdStatutById, setCmdStatutById] = useState<Record<string, string>>({});
   const [objetsTrouves, setObjetsTrouves] = useState<ObjetTrouve[]>([]);
-  const [runners, setRunners] = useState<User[]>([]);
-  const [runnersAccessBlocked, setRunnersAccessBlocked] = useState<boolean>(false);
   const [actionBusyId, setActionBusyId] = useState<string | number | null>(null);
 
   // Filters for tabs 3 & 4
   const [sigMotifFilter, setSigMotifFilter] = useState<string>('all');
   const [sigStatutFilter, setSigStatutFilter] = useState<string>('all');
   const [objStatutFilter, setObjStatutFilter] = useState<string>('all');
-
-  // Assigner Drawer State
-  const [assignCmd, setAssignCmd] = useState<CommandeAirbnb | null>(null);
-  const [assignDetailCmd, setAssignDetailCmd] = useState<CommandeAirbnb | null>(null);
-  const [assignLoading, setAssignLoading] = useState<boolean>(false);
-  const [suggestions, setSuggestions] = useState<SuggestionIntervenante[]>([]);
-  const [selectedAgent1, setSelectedAgent1] = useState<number | null>(null);
-  const [selectedAgent2, setSelectedAgent2] = useState<number | null>(null);
-  const [selectedRunner, setSelectedRunner] = useState<number | ''>('');
-  const [assignSubmitting, setAssignSubmitting] = useState<boolean>(false);
 
   // Cloture Modal State (4+ photos)
   const [clotureCmd, setClotureCmd] = useState<CommandeAirbnb | null>(null);
@@ -398,47 +380,6 @@ export function PlanningExecutionView() {
       .catch(() => {});
   }, []);
 
-  const openAssignDrawer = async (cmd: CommandeAirbnb) => {
-    setAssignCmd(cmd);
-    setAssignDetailCmd(null);
-    setSuggestions([]);
-    setSelectedAgent1(cmd.intervenante ?? null);
-    setSelectedAgent2(cmd.intervenante_2 ?? null);
-    setSelectedRunner(cmd.runner ?? '');
-    setAssignLoading(true);
-
-    try {
-      const [suggRes, detailRes] = await Promise.all([
-        getSuggestionsIntervenantes({ commande_id: cmd.id }),
-        getCommandeAirbnb(cmd.id),
-      ]);
-      setSuggestions(suggRes.data?.suggestions || []);
-      setAssignDetailCmd(detailRes.data);
-
-      if (runners.length === 0 && !runnersAccessBlocked) {
-        try {
-          const usersRes = await getUsers();
-          const allUsers = extractResults<User>(usersRes.data);
-          setRunners(allUsers.filter((u) => u.role === 'runner'));
-        } catch {
-          setRunnersAccessBlocked(true);
-        }
-      }
-    } catch (err) {
-      addToast(extractApiError(err, 'Impossible de charger les suggestions IA.'), 'error');
-    } finally {
-      setAssignLoading(false);
-    }
-  };
-
-  const isVillaRiad = assignDetailCmd?.bien_details?.typologie === 'villa_riad';
-  const assignCity = (assignDetailCmd?.bien_details?.ville || '').trim().toLowerCase();
-  const assignNeedsRunner =
-    assignCmd !== null &&
-    assignCmd.nature_linge !== 'sans_linge' &&
-    assignCity !== 'rabat' &&
-    assignCity !== 'marrakech';
-
   const [tarifRemiseHeure, setTarifRemiseHeure] = useState<number>(60);
   useEffect(() => {
     getCurrentAirbnbConfig()
@@ -448,39 +389,6 @@ export function PlanningExecutionView() {
       })
       .catch(() => {});
   }, []);
-
-  const handleConfirmAssign = async () => {
-    if (!assignCmd || !selectedAgent1) {
-      addToast('Veuillez sélectionner une intervenante principale.', 'warning');
-      return;
-    }
-    if (isVillaRiad) {
-      if (!selectedAgent2) {
-        addToast('Villa / Riad : 2 intervenantes obligatoires.', 'warning');
-        return;
-      }
-      if (selectedAgent1 === selectedAgent2) {
-        addToast('Les 2 intervenantes doivent être distinctes pour une Villa / Riad.', 'warning');
-        return;
-      }
-    }
-
-    setAssignSubmitting(true);
-    try {
-      await assignerCommandeAirbnb(assignCmd.id, {
-        intervenante_id: selectedAgent1,
-        intervenante_2_id: isVillaRiad ? selectedAgent2 : null,
-        runner_id: assignNeedsRunner && selectedRunner ? Number(selectedRunner) : null,
-      });
-      addToast(`Intervention ${assignCmd.numero} assignée avec succès.`, 'success');
-      setAssignCmd(null);
-      await loadTdb();
-    } catch (err) {
-      addToast(extractApiError(err, "Erreur lors de l'assignation."), 'error');
-    } finally {
-      setAssignSubmitting(false);
-    }
-  };
 
   const handleRemonterTdb = async (cmd: CommandeAirbnb) => {
     setActionBusyId(cmd.id);
@@ -926,16 +834,17 @@ export function PlanningExecutionView() {
                       <td>
                         <div className="pe-row-actions">
                           {canOpsWrite &&
-                            ['proposition', 'saisie', 'confirmee', 'assignee', 'ecart_linge'].includes(
+                            ['proposition', 'saisie', 'confirmee', 'remontee_tdb', 'assignee', 'ecart_linge'].includes(
                               cmd.statut
                             ) && (
-                              <button
-                                type="button"
+                              <Link
+                                to={`/dashboard?type=airbnb&airbnb_date=${cmd.date_prestation}`}
                                 className="ab-btn ab-btn--primary ab-btn--sm"
-                                onClick={() => openAssignDrawer(cmd)}
+                                title="Ouvrir le tableau de bord principal à cette date pour l'assignation unifiée"
                               >
-                                <Sparkles size={13} /> {cmd.intervenante ? 'Réassigner' : 'Assigner'}
-                              </button>
+                                <Sparkles size={13} />{' '}
+                                {cmd.intervenante ? 'Réassigner au TDB principal' : 'Assigner au TDB principal'}
+                              </Link>
                             )}
                           {canOpsWrite &&
                             ['proposition', 'saisie', 'confirmee'].includes(cmd.statut) && (
@@ -1666,204 +1575,6 @@ export function PlanningExecutionView() {
             </div>
           )}
         </>
-      )}
-
-      {/* ASSIGNER SUGGESTIONS IA DRAWER */}
-      {assignCmd && (
-        <div className="pe-drawer-backdrop" onClick={() => setAssignCmd(null)}>
-          <div className="pe-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="pe-drawer-head">
-              <div>
-                <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-                  Affectation IA — {assignCmd.numero}
-                </h2>
-                <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 3 }}>
-                  {assignCmd.bien_code} • {assignCmd.date_prestation} à {assignCmd.heure_prestation?.slice(0, 5)}
-                  {assignDetailCmd?.bien_details?.typologie
-                    ? ` • ${assignDetailCmd.bien_details.typologie}`
-                    : ''}
-                  {assignDetailCmd?.bien_details?.ville
-                    ? ` (${assignDetailCmd.bien_details.ville})`
-                    : ''}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="ab-btn ab-btn--ghost ab-btn--sm"
-                style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
-                onClick={() => setAssignCmd(null)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="pe-drawer-body">
-              {isVillaRiad && (
-                <div className="pe-callout pe-callout--gold">
-                  <strong>Règle Villa / Riad :</strong> 2 intervenantes distinctes sont obligatoires pour cette typologie.
-                </div>
-              )}
-
-              {assignLoading ? (
-                <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>
-                  Analyse des disponibilités, conflits classiques/Airbnb et scores de continuité...
-                </div>
-              ) : (
-                <>
-                  <div className="pe-sugg-list">
-                    {suggestions.length === 0 && (
-                      <div style={{ padding: 16, color: '#64748b', textAlign: 'center' }}>
-                        Aucune intervenante disponible trouvée.
-                      </div>
-                    )}
-                    {suggestions.map((s) => {
-                      const isA1 = selectedAgent1 === s.id;
-                      const isA2 = selectedAgent2 === s.id;
-                      const hasConflicts = s.conflits && s.conflits.length > 0;
-                      return (
-                        <div
-                          key={s.id}
-                          className={`pe-sugg-card ${isA1 || isA2 ? 'pe-sugg-card--selected' : ''} ${
-                            hasConflicts ? 'pe-sugg-card--conflict' : ''
-                          }`}
-                        >
-                          <div className="pe-sugg-top">
-                            <div>
-                              <strong style={{ fontSize: 14 }}>{s.full_name}</strong>
-                              <div className="pe-subtext">
-                                {s.city || 'Ville N/R'}
-                                {s.neighborhood ? ` • ${s.neighborhood}` : ''}
-                                {s.phone ? ` • ${s.phone}` : ''}
-                              </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                              <span className="pe-badge pe-badge--teal">Score {s.score}</span>
-                              {!isVillaRiad ? (
-                                <button
-                                  type="button"
-                                  className={`ab-btn ab-btn--sm ${
-                                    isA1 ? 'ab-btn--primary' : 'ab-btn--ghost'
-                                  }`}
-                                  onClick={() => setSelectedAgent1(isA1 ? null : s.id)}
-                                >
-                                  {isA1 ? 'Sélectionnée' : 'Sélectionner'}
-                                </button>
-                              ) : (
-                                <>
-                                  <button
-                                    type="button"
-                                    className={`ab-btn ab-btn--sm ${
-                                      isA1 ? 'ab-btn--primary' : 'ab-btn--ghost'
-                                    }`}
-                                    onClick={() => {
-                                      if (selectedAgent2 === s.id) setSelectedAgent2(null);
-                                      setSelectedAgent1(isA1 ? null : s.id);
-                                    }}
-                                  >
-                                    {isA1 ? 'Agent 1 ✓' : 'Agent 1'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`ab-btn ab-btn--sm ${
-                                      isA2 ? 'ab-btn--primary' : 'ab-btn--ghost'
-                                    }`}
-                                    onClick={() => {
-                                      if (selectedAgent1 === s.id) setSelectedAgent1(null);
-                                      setSelectedAgent2(isA2 ? null : s.id);
-                                    }}
-                                  >
-                                    {isA2 ? 'Agent 2 ✓' : 'Agent 2'}
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="pe-sugg-badges">
-                            <span className={`pe-badge ${s.disponible ? 'pe-badge--green' : 'pe-badge--red'}`}>
-                              {s.disponible ? 'Disponible' : 'Conflit horaire'}
-                            </span>
-                            {s.continuite_bien > 0 && (
-                              <span className="pe-badge pe-badge--gold">
-                                Continuité bien : {s.continuite_bien}x
-                              </span>
-                            )}
-                            {s.same_quartier && (
-                              <span className="pe-badge pe-badge--teal">Même quartier</span>
-                            )}
-                            {!s.same_quartier && s.same_city && (
-                              <span className="pe-badge pe-badge--blue">Même ville</span>
-                            )}
-                            {s.zone_recente && (
-                              <span className="pe-badge pe-badge--teal">Zone récente (30j)</span>
-                            )}
-                            <span className="pe-badge pe-badge--slate">
-                              Charge jour : {s.charge_jour} mission(s)
-                            </span>
-                          </div>
-
-                          {hasConflicts && (
-                            <div className="pe-sugg-conflicts">
-                              <strong>Conflits détectés (classique & Airbnb) :</strong>
-                              {s.conflits.map((c, idx) => (
-                                <span key={`${s.id}-c-${idx}`}>
-                                  • [{c.source}] {c.reference}
-                                  {c.bien_code ? ` (${c.bien_code})` : ''} à {c.heure}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {assignNeedsRunner && (
-                    <div className="ab-field" style={{ marginTop: 8 }}>
-                      <label className="ab-label">Runner Linge (optionnel)</label>
-                      {runnersAccessBlocked ? (
-                        <div className="pe-subtext">
-                          Liste complète des runners restreinte pour votre rôle — laissez inchangé ou confiez l'assignation runner à un Responsable Opérations / Admin.
-                        </div>
-                      ) : (
-                        <select
-                          className="ab-input"
-                          value={selectedRunner}
-                          onChange={(e) => setSelectedRunner(e.target.value ? Number(e.target.value) : '')}
-                        >
-                          <option value="">-- Aucun / Non modifié --</option>
-                          {runners.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.full_name} {r.city ? `(${r.city})` : ''}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            <div className="pe-drawer-foot">
-              <button type="button" className="ab-btn ab-btn--ghost" onClick={() => setAssignCmd(null)}>
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="ab-btn ab-btn--primary"
-                disabled={
-                  assignSubmitting ||
-                  !selectedAgent1 ||
-                  (isVillaRiad && (!selectedAgent2 || selectedAgent1 === selectedAgent2))
-                }
-                onClick={handleConfirmAssign}
-              >
-                {assignSubmitting ? 'Assignation...' : 'Confirmer assignation'}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* CLOTURE 4+ PHOTOS MODAL */}

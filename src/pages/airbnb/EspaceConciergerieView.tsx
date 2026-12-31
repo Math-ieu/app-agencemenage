@@ -2,16 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
+  Ban,
   Building2,
   Calendar,
   Check,
+  CheckCheck,
   CheckCircle2,
   CreditCard,
   Download,
   Home,
   Link2,
   LogOut,
+  Mail,
   Package,
+  Pencil,
+  Phone,
   Plus,
   RefreshCw,
   Send,
@@ -22,6 +27,7 @@ import {
 import {
   accordClientSignalement,
   accordRemiseEnEtat,
+  annulerCommandeAirbnb,
   calculateCommandePrice,
   confirmerPropositionIcal,
   connecterBienIcal,
@@ -42,6 +48,7 @@ import {
   resolveAirbnbMediaUrl,
   retirerBienIcal,
   syncBienIcal,
+  updateCommandeAirbnb,
 } from '../../api/airbnb';
 import { getClient, getClients } from '../../api/client';
 import { AirbnbPhotoUploader } from '../../components/airbnb/AirbnbPhotoUploader';
@@ -254,8 +261,23 @@ export function EspaceConciergerieView() {
   // Propositions iCal draft edits keyed by commande.id
   const [propDrafts, setPropDrafts] = useState<Record<string, PropDraft>>({});
   const [propBusyId, setPropBusyId] = useState<string | null>(null);
+  const [batchConfirming, setBatchConfirming] = useState<boolean>(false);
   const [rejectTarget, setRejectTarget] = useState<CommandeAirbnb | null>(null);
   const [rejectMotif, setRejectMotif] = useState<string>('');
+
+  // Client edit & cancel intervention modals (F-02)
+  const [editCmd, setEditCmd] = useState<CommandeAirbnb | null>(null);
+  const [editHeure, setEditHeure] = useState<string>('11:00');
+  const [editLinge, setEditLinge] = useState<NatureLinge>('depot_ramassage');
+  const [editReassort, setEditReassort] = useState<ReassortChoice>('aucun');
+  const [editVideo, setEditVideo] = useState<boolean>(false);
+  const [editMateriel, setEditMateriel] = useState<boolean>(false);
+  const [editConsigne, setEditConsigne] = useState<string>('');
+  const [editSubmitting, setEditSubmitting] = useState<boolean>(false);
+
+  const [cancelCmd, setCancelCmd] = useState<CommandeAirbnb | null>(null);
+  const [cancelMotif, setCancelMotif] = useState<string>('');
+  const [cancelSubmitting, setCancelSubmitting] = useState<boolean>(false);
 
   // Nouvelle Demande form
   const [orderBienId, setOrderBienId] = useState<string>('');
@@ -500,6 +522,132 @@ export function EspaceConciergerieView() {
       addToast(extractApiError(err, 'Erreur lors de la confirmation du check-out iCal.'), 'error');
     } finally {
       setPropBusyId(null);
+    }
+  };
+
+  const eligiblePropositions = useMemo(
+    () =>
+      propositions.filter((cmd) => {
+        const draft = propDrafts[cmd.id];
+        const heure = draft?.heure_prestation || cmd.heure_prestation?.slice(0, 5) || '11:00';
+        return checkClientCutoff(cmd.date_prestation, heure).allowed;
+      }),
+    [propositions, propDrafts]
+  );
+
+  const handleConfirmerToutesProps = async () => {
+    if (isSuspended) {
+      addToast('Compte suspendu : impossible de confirmer des réservations.', 'error');
+      return;
+    }
+    if (eligiblePropositions.length === 0) {
+      addToast('Aucune proposition éligible dans les délais de cut-off.', 'warning');
+      return;
+    }
+    setBatchConfirming(true);
+    let okCount = 0;
+    let errCount = 0;
+    for (const cmd of eligiblePropositions) {
+      const draft = getPropDraft(cmd);
+      const bien = biensById[String(cmd.bien)];
+      const noLinenOrReassort = isNoLinenOrReassortCity(bien?.ville || cmd.bien_ville);
+      try {
+        await confirmerPropositionIcal(cmd.id, {
+          heure_prestation: draft.heure_prestation,
+          nature_linge: noLinenOrReassort ? 'sans_linge' : draft.nature_linge,
+          consigne_ponctuelle: draft.consigne_ponctuelle,
+          reassort: noLinenOrReassort || draft.reassort === 'aucun' ? null : draft.reassort,
+          video: draft.video,
+          materiel: draft.materiel,
+        });
+        okCount += 1;
+      } catch {
+        errCount += 1;
+      }
+    }
+    setBatchConfirming(false);
+    if (okCount > 0 && errCount === 0) {
+      addToast(`${okCount} proposition(s) iCal confirmée(s) en bloc.`, 'success');
+    } else if (okCount > 0) {
+      addToast(`${okCount} confirmée(s), ${errCount} non confirmée(s) (vérifiez les détails).`, 'warning');
+    } else {
+      addToast('Aucune proposition n’a pu être confirmée.', 'error');
+    }
+    await loadClientWorkspace();
+  };
+
+  const openEditCommandeModal = (cmd: CommandeAirbnb) => {
+    const bien = biensById[String(cmd.bien)];
+    const noLinen = isNoLinenOrReassortCity(bien?.ville || cmd.bien_ville);
+    const hasEssentiel = (cmd.options || []).some((o) => o.code === 'reassort_essentiel');
+    const hasConfort = (cmd.options || []).some((o) => o.code === 'reassort_confort');
+    setEditCmd(cmd);
+    setEditHeure(cmd.heure_prestation?.slice(0, 5) || '11:00');
+    setEditLinge(noLinen ? 'sans_linge' : cmd.nature_linge || 'depot_ramassage');
+    setEditReassort(
+      noLinen ? 'aucun' : hasConfort ? 'reassort_confort' : hasEssentiel ? 'reassort_essentiel' : 'aucun'
+    );
+    setEditVideo((cmd.options || []).some((o) => o.code === 'video' || o.code === 'video_cloture'));
+    setEditMateriel((cmd.options || []).some((o) => o.code === 'materiel' || o.code === 'materiel_menage'));
+    setEditConsigne(cmd.consigne_ponctuelle || '');
+  };
+
+  const handleSaveEditCommande = async () => {
+    if (!editCmd) return;
+    const bien = biensById[String(editCmd.bien)];
+    const noLinen = isNoLinenOrReassortCity(bien?.ville || editCmd.bien_ville);
+    const cutoff = checkClientCutoff(editCmd.date_prestation, editHeure);
+    if (!cutoff.allowed) {
+      addToast(cutoff.message, 'error');
+      return;
+    }
+    setEditSubmitting(true);
+    try {
+      const options: Array<{ code: string; label: string; prix: number }> = [];
+      if (!noLinen && editReassort === 'reassort_essentiel') {
+        options.push({ code: 'reassort_essentiel', label: 'Réassort Essentiel', prix: 49 });
+      } else if (!noLinen && editReassort === 'reassort_confort') {
+        options.push({ code: 'reassort_confort', label: 'Réassort Confort', prix: 79 });
+      }
+      if (editVideo) {
+        options.push({ code: 'video', label: 'Vidéo avant / après', prix: 10 });
+      }
+      if (editMateriel) {
+        options.push({ code: 'materiel', label: 'Matériel fourni', prix: 29 });
+      }
+      await updateCommandeAirbnb(editCmd.id, {
+        heure_prestation: editHeure,
+        creneau: editHeure < '12:00' ? 'matin' : 'apres_midi',
+        nature_linge: noLinen ? 'sans_linge' : editLinge,
+        options,
+        consigne_ponctuelle: editConsigne.trim(),
+      });
+      addToast(`Intervention ${editCmd.numero} mise à jour.`, 'success');
+      setEditCmd(null);
+      await loadClientWorkspace();
+    } catch (err) {
+      addToast(extractApiError(err, "Erreur lors de la modification de l'intervention."), 'error');
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
+  const handleConfirmCancelCommande = async () => {
+    if (!cancelCmd || !cancelMotif.trim()) {
+      addToast("Veuillez préciser le motif d'annulation.", 'warning');
+      return;
+    }
+    setCancelSubmitting(true);
+    try {
+      await annulerCommandeAirbnb(cancelCmd.id, { motif: cancelMotif.trim() });
+      addToast(`Intervention ${cancelCmd.numero} annulée.`, 'info');
+      setCancelCmd(null);
+      setCancelMotif('');
+      await loadClientWorkspace();
+    } catch (err) {
+      addToast(extractApiError(err, "Impossible d'annuler cette intervention."), 'error');
+    } finally {
+      setCancelSubmitting(false);
     }
   };
 
@@ -1055,6 +1203,44 @@ export function EspaceConciergerieView() {
               </span>
             </div>
           </div>
+          <div className="ec-status-card">
+            <div className="ec-status-label">Mon interlocutrice dédiée</div>
+            <div className="ec-status-main" style={{ fontSize: 15 }}>
+              {clientDetail.assigned_commercial_name || clientDetail.commercial_name || 'Service Commercial Airbnb'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4, fontSize: 12 }}>
+              {clientDetail.assigned_commercial_phone && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <a
+                    href={`tel:${clientDetail.assigned_commercial_phone}`}
+                    style={{ color: '#054a40', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+                  >
+                    <Phone size={12} /> {clientDetail.assigned_commercial_phone}
+                  </a>
+                  <a
+                    href={`https://wa.me/${clientDetail.assigned_commercial_phone.replace(/[^\d]/g, '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ec-badge ec-badge--green"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    WhatsApp
+                  </a>
+                </div>
+              )}
+              {clientDetail.assigned_commercial_email && (
+                <a
+                  href={`mailto:${clientDetail.assigned_commercial_email}`}
+                  style={{ color: '#475569', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                >
+                  <Mail size={12} /> {clientDetail.assigned_commercial_email}
+                </a>
+              )}
+              {!clientDetail.assigned_commercial_phone && !clientDetail.assigned_commercial_email && (
+                <span style={{ color: '#64748b' }}>Contactez l'agence pour toute demande hors cut-off.</span>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1136,141 +1322,171 @@ export function EspaceConciergerieView() {
               Aucune proposition iCal en attente de confirmation. Synchronisez vos calendriers dans l'onglet <strong>Mes Logements</strong> ou créez une demande manuelle.
             </div>
           ) : (
-            <div className="ec-card-grid">
-              {propositions.map((cmd) => {
-                const bien = biensById[String(cmd.bien)];
-                const isRabat = (bien?.ville || cmd.bien_ville || '').toLowerCase() === 'rabat';
-                const draft = getPropDraft(cmd);
-                const cutoff = checkClientCutoff(cmd.date_prestation, draft.heure_prestation);
-                return (
-                  <div className="ec-card" key={cmd.id}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
-                        <strong style={{ fontSize: 15 }}>
-                          {cmd.bien_code} {cmd.bien_nom ? `— ${cmd.bien_nom}` : ''}
-                        </strong>
-                        <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                          Check-out iCal détecté le <strong>{cmd.date_prestation}</strong> • {cmd.numero}
+            <>
+              <div
+                className="ab-card"
+                style={{
+                  padding: '12px 16px',
+                  marginBottom: 14,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                }}
+              >
+                <div style={{ fontSize: 13, color: '#334155' }}>
+                  <strong>{propositions.length}</strong> proposition(s) iCal en attente —{' '}
+                  <strong style={{ color: '#054a40' }}>{eligiblePropositions.length}</strong> éligible(s) au cut-off.
+                </div>
+                <button
+                  type="button"
+                  className="ab-btn ab-btn--primary"
+                  disabled={isSuspended || batchConfirming || eligiblePropositions.length === 0}
+                  onClick={handleConfirmerToutesProps}
+                >
+                  <CheckCheck size={15} />{' '}
+                  {batchConfirming
+                    ? 'Confirmation en bloc...'
+                    : `Tout confirmer (${eligiblePropositions.length} éligible${eligiblePropositions.length > 1 ? 's' : ''})`}
+                </button>
+              </div>
+              <div className="ec-card-grid">
+                {propositions.map((cmd) => {
+                  const bien = biensById[String(cmd.bien)];
+                  const isNoLinenCity = isNoLinenOrReassortCity(bien?.ville || cmd.bien_ville);
+                  const draft = getPropDraft(cmd);
+                  const cutoff = checkClientCutoff(cmd.date_prestation, draft.heure_prestation);
+                  return (
+                    <div className="ec-card" key={cmd.id}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <div>
+                          <strong style={{ fontSize: 15 }}>
+                            {cmd.bien_code} {cmd.bien_nom ? `— ${cmd.bien_nom}` : ''}
+                          </strong>
+                          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                            Check-out iCal détecté le <strong>{cmd.date_prestation}</strong> • {cmd.numero}
+                          </div>
+                        </div>
+                        <span className="ec-badge ec-badge--gold">iCal à confirmer</span>
+                      </div>
+
+                      <div className={`ec-callout ${cutoff.allowed ? 'ec-callout--teal' : 'ec-callout--red'}`}>
+                        {cutoff.message}
+                      </div>
+
+                      {isNoLinenCity && (
+                        <div className="ec-callout ec-callout--gold">
+                          <strong>Règle {bien?.ville || cmd.bien_ville} :</strong> prestation ménage seul (service linge & réassort disponibles à Casablanca uniquement).
+                        </div>
+                      )}
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                        <div className="ab-field">
+                          <label className="ab-label">Heure souhaitée</label>
+                          <input
+                            type="time"
+                            className="ab-input"
+                            value={draft.heure_prestation}
+                            onChange={(e) =>
+                              updatePropDraft(cmd, { heure_prestation: e.target.value })
+                            }
+                          />
+                        </div>
+                        <div className="ab-field">
+                          <label className="ab-label">Nature linge</label>
+                          <select
+                            className="ab-input"
+                            disabled={isNoLinenCity}
+                            value={isNoLinenCity ? 'sans_linge' : draft.nature_linge}
+                            onChange={(e) =>
+                              updatePropDraft(cmd, { nature_linge: e.target.value as NatureLinge })
+                            }
+                          >
+                            <option value="depot_ramassage">Dépôt + Ramassage</option>
+                            <option value="depot_seul">Dépôt seul</option>
+                            <option value="ramassage_seul">Ramassage seul</option>
+                            <option value="sans_linge">Ménage seul (sans linge)</option>
+                          </select>
                         </div>
                       </div>
-                      <span className="ec-badge ec-badge--gold">iCal à confirmer</span>
-                    </div>
 
-                    <div className={`ec-callout ${cutoff.allowed ? 'ec-callout--teal' : 'ec-callout--red'}`}>
-                      {cutoff.message}
-                    </div>
-
-                    {isRabat && (
-                      <div className="ec-callout ec-callout--gold">
-                        <strong>Ville Rabat :</strong> prestation ménage seul (service linge indisponible à Rabat).
-                      </div>
-                    )}
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <div className="ab-field">
-                        <label className="ab-label">Heure souhaitée</label>
-                        <input
-                          type="time"
-                          className="ab-input"
-                          value={draft.heure_prestation}
-                          onChange={(e) =>
-                            updatePropDraft(cmd, { heure_prestation: e.target.value })
-                          }
-                        />
-                      </div>
-                      <div className="ab-field">
-                        <label className="ab-label">Nature linge</label>
+                        <label className="ab-label">Réassort exclusif</label>
                         <select
                           className="ab-input"
-                          disabled={isRabat}
-                          value={isRabat ? 'sans_linge' : draft.nature_linge}
+                          disabled={isNoLinenCity}
+                          value={isNoLinenCity ? 'aucun' : draft.reassort}
                           onChange={(e) =>
-                            updatePropDraft(cmd, { nature_linge: e.target.value as NatureLinge })
+                            updatePropDraft(cmd, { reassort: e.target.value as ReassortChoice })
                           }
                         >
-                          <option value="depot_ramassage">Dépôt + Ramassage</option>
-                          <option value="depot_seul">Dépôt seul</option>
-                          <option value="ramassage_seul">Ramassage seul</option>
-                          <option value="sans_linge">Ménage seul (sans linge)</option>
+                          <option value="aucun">Aucun réassort</option>
+                          <option value="reassort_essentiel">Réassort Essentiel (+49 DH)</option>
+                          <option value="reassort_confort">Réassort Confort (+79 DH)</option>
                         </select>
                       </div>
-                    </div>
 
-                    <div className="ab-field">
-                      <label className="ab-label">Réassort exclusif</label>
-                      <select
-                        className="ab-input"
-                        disabled={isRabat}
-                        value={isRabat ? 'aucun' : draft.reassort}
-                        onChange={(e) =>
-                          updatePropDraft(cmd, { reassort: e.target.value as ReassortChoice })
-                        }
-                      >
-                        <option value="aucun">Aucun réassort</option>
-                        <option value="reassort_essentiel">Réassort Essentiel (+49 DH)</option>
-                        <option value="reassort_confort">Réassort Confort (+79 DH)</option>
-                      </select>
-                    </div>
+                      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={draft.video}
+                            onChange={(e) => updatePropDraft(cmd, { video: e.target.checked })}
+                          />
+                          Vidéo clôture (+10 DH)
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={draft.materiel}
+                            onChange={(e) => updatePropDraft(cmd, { materiel: e.target.checked })}
+                          />
+                          Matériel ménage (+29 DH)
+                        </label>
+                      </div>
 
-                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                      <div className="ab-field">
+                        <label className="ab-label">Consigne ponctuelle</label>
                         <input
-                          type="checkbox"
-                          checked={draft.video}
-                          onChange={(e) => updatePropDraft(cmd, { video: e.target.checked })}
+                          type="text"
+                          className="ab-input"
+                          value={draft.consigne_ponctuelle}
+                          onChange={(e) =>
+                            updatePropDraft(cmd, { consigne_ponctuelle: e.target.value })
+                          }
+                          placeholder="Ex: Voyageurs sortis tôt, code boîte inchangé..."
                         />
-                        Vidéo clôture (+10 DH)
-                      </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={draft.materiel}
-                          onChange={(e) => updatePropDraft(cmd, { materiel: e.target.checked })}
-                        />
-                        Matériel ménage (+29 DH)
-                      </label>
-                    </div>
+                      </div>
 
-                    <div className="ab-field">
-                      <label className="ab-label">Consigne ponctuelle</label>
-                      <input
-                        type="text"
-                        className="ab-input"
-                        value={draft.consigne_ponctuelle}
-                        onChange={(e) =>
-                          updatePropDraft(cmd, { consigne_ponctuelle: e.target.value })
-                        }
-                        placeholder="Ex: Voyageurs sortis tôt, code boîte inchangé..."
-                      />
+                      <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
+                        <button
+                          type="button"
+                          className="ab-btn ab-btn--primary"
+                          style={{ flex: 1 }}
+                          disabled={isSuspended || !cutoff.allowed || propBusyId === cmd.id}
+                          onClick={() => handleConfirmerProp(cmd)}
+                        >
+                          <Check size={14} />{' '}
+                          {propBusyId === cmd.id ? 'Confirmation...' : 'Confirmer'}
+                        </button>
+                        <button
+                          type="button"
+                          className="ab-btn ab-btn--ghost"
+                          disabled={propBusyId === cmd.id}
+                          onClick={() => {
+                            setRejectTarget(cmd);
+                            setRejectMotif('');
+                          }}
+                        >
+                          Rejeter
+                        </button>
+                      </div>
                     </div>
-
-                    <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
-                      <button
-                        type="button"
-                        className="ab-btn ab-btn--primary"
-                        style={{ flex: 1 }}
-                        disabled={isSuspended || !cutoff.allowed || propBusyId === cmd.id}
-                        onClick={() => handleConfirmerProp(cmd)}
-                      >
-                        <Check size={14} />{' '}
-                        {propBusyId === cmd.id ? 'Confirmation...' : 'Confirmer'}
-                      </button>
-                      <button
-                        type="button"
-                        className="ab-btn ab-btn--ghost"
-                        disabled={propBusyId === cmd.id}
-                        onClick={() => {
-                          setRejectTarget(cmd);
-                          setRejectMotif('');
-                        }}
-                      >
-                        Rejeter
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </>
       )}
@@ -1287,6 +1503,8 @@ export function EspaceConciergerieView() {
               const linkedFilets = filets.filter(
                 (f) => f.commande_ramassage === cmd.id || f.commande_depot === cmd.id
               );
+              const isModifiableStatut = ['saisie', 'confirmee', 'remontee_tdb', 'assignee'].includes(cmd.statut);
+              const cmdCutoff = checkClientCutoff(cmd.date_prestation, cmd.heure_prestation?.slice(0, 5) || '11:00');
               return (
                 <div className="ec-card" key={cmd.id}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
@@ -1302,7 +1520,7 @@ export function EspaceConciergerieView() {
                         {NATURE_LINGE_LABELS[cmd.nature_linge] || cmd.nature_linge}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <strong style={{ color: '#054a40', fontSize: 15 }}>
                         {formatDh(cmd.total_ttc)}
                       </strong>
@@ -1319,6 +1537,37 @@ export function EspaceConciergerieView() {
                       </span>
                     </div>
                   </div>
+
+                  {isModifiableStatut && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      {cmdCutoff.allowed && !isSuspended ? (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="ab-btn ab-btn--ghost ab-btn--sm"
+                            onClick={() => openEditCommandeModal(cmd)}
+                          >
+                            <Pencil size={13} /> Modifier
+                          </button>
+                          <button
+                            type="button"
+                            className="ab-btn ab-btn--ghost ab-btn--sm"
+                            style={{ color: '#b91c1c', borderColor: '#fecaca' }}
+                            onClick={() => {
+                              setCancelCmd(cmd);
+                              setCancelMotif('');
+                            }}
+                          >
+                            <Ban size={13} /> Annuler
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="ec-badge ec-badge--slate">
+                          Hors délai cut-off — contacter votre interlocutrice
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {cmd.options && cmd.options.length > 0 && (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -2284,6 +2533,159 @@ export function EspaceConciergerieView() {
                 onClick={handleSubmitAccord}
               >
                 {incidentBusy ? 'Envoi...' : 'Confirmer ma réponse'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODIFIER INTERVENTION MODAL (F-02) */}
+      {editCmd && (() => {
+        const editBien = biensById[String(editCmd.bien)];
+        const editNoLinen = isNoLinenOrReassortCity(editBien?.ville || editCmd.bien_ville);
+        const editCutoff = checkClientCutoff(editCmd.date_prestation, editHeure);
+        return (
+          <div className="ab-modal-overlay" onClick={() => setEditCmd(null)}>
+            <div className="ab-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="ab-modal-head">
+                <h3>Modifier l'intervention — {editCmd.numero}</h3>
+                <button type="button" className="ab-btn ab-btn--ghost ab-btn--sm" onClick={() => setEditCmd(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="ab-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className={`ec-callout ${editCutoff.allowed ? 'ec-callout--teal' : 'ec-callout--red'}`}>
+                  {editCutoff.message}
+                </div>
+                {editNoLinen && (
+                  <div className="ec-callout ec-callout--gold">
+                    <strong>Règle {editBien?.ville || editCmd.bien_ville} :</strong> ménage seul (linge & réassort Casablanca uniquement).
+                  </div>
+                )}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div className="ab-field">
+                    <label className="ab-label">Heure de passage</label>
+                    <input
+                      type="time"
+                      className="ab-input"
+                      value={editHeure}
+                      onChange={(e) => setEditHeure(e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Prestation linge</label>
+                    <select
+                      className="ab-input"
+                      disabled={editNoLinen}
+                      value={editNoLinen ? 'sans_linge' : editLinge}
+                      onChange={(e) => setEditLinge(e.target.value as NatureLinge)}
+                    >
+                      <option value="depot_ramassage">Dépôt + Ramassage</option>
+                      <option value="depot_seul">Dépôt seul</option>
+                      <option value="ramassage_seul">Ramassage seul</option>
+                      <option value="sans_linge">Ménage seul (sans linge)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="ab-field">
+                  <label className="ab-label">Réassort consommables</label>
+                  <select
+                    className="ab-input"
+                    disabled={editNoLinen}
+                    value={editNoLinen ? 'aucun' : editReassort}
+                    onChange={(e) => setEditReassort(e.target.value as ReassortChoice)}
+                  >
+                    <option value="aucun">Aucun réassort</option>
+                    <option value="reassort_essentiel">Réassort Essentiel (+49 DH)</option>
+                    <option value="reassort_confort">Réassort Confort (+79 DH)</option>
+                  </select>
+                </div>
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={editVideo}
+                      onChange={(e) => setEditVideo(e.target.checked)}
+                    />
+                    Vidéo de clôture (+10 DH)
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={editMateriel}
+                      onChange={(e) => setEditMateriel(e.target.checked)}
+                    />
+                    Matériel ménage (+29 DH)
+                  </label>
+                </div>
+                <div className="ab-field">
+                  <label className="ab-label">Consigne ponctuelle</label>
+                  <textarea
+                    className="ab-input"
+                    rows={2}
+                    value={editConsigne}
+                    onChange={(e) => setEditConsigne(e.target.value)}
+                    placeholder="Instructions d'accès ou d'entretien..."
+                  />
+                </div>
+              </div>
+              <div className="ab-modal-foot">
+                <button type="button" className="ab-btn ab-btn--ghost" onClick={() => setEditCmd(null)}>
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  className="ab-btn ab-btn--primary"
+                  disabled={editSubmitting || !editCutoff.allowed}
+                  onClick={handleSaveEditCommande}
+                >
+                  {editSubmitting ? 'Enregistrement...' : 'Enregistrer les modifications'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ANNULER INTERVENTION MODAL (F-02) */}
+      {cancelCmd && (
+        <div className="ab-modal-overlay" onClick={() => setCancelCmd(null)}>
+          <div className="ab-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="ab-modal-head">
+              <h3>Annuler l'intervention — {cancelCmd.numero}</h3>
+              <button type="button" className="ab-btn ab-btn--ghost ab-btn--sm" onClick={() => setCancelCmd(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="ab-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontSize: 13, color: '#475569' }}>
+                Logement <strong>{cancelCmd.bien_code}</strong> — passage prévu le{' '}
+                <strong>{cancelCmd.date_prestation}</strong> à{' '}
+                <strong>{cancelCmd.heure_prestation?.slice(0, 5)}</strong>.
+              </div>
+              <div className="ab-field">
+                <label className="ab-label">Motif d'annulation *</label>
+                <textarea
+                  className="ab-input"
+                  rows={2}
+                  value={cancelMotif}
+                  onChange={(e) => setCancelMotif(e.target.value)}
+                  placeholder="Ex: Réservation voyageur annulée, séjour prolongé..."
+                />
+              </div>
+            </div>
+            <div className="ab-modal-foot">
+              <button type="button" className="ab-btn ab-btn--ghost" onClick={() => setCancelCmd(null)}>
+                Retour
+              </button>
+              <button
+                type="button"
+                className="ab-btn ab-btn--primary"
+                style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                disabled={cancelSubmitting || !cancelMotif.trim()}
+                onClick={handleConfirmCancelCommande}
+              >
+                {cancelSubmitting ? 'Annulation...' : "Confirmer l'annulation"}
               </button>
             </div>
           </div>

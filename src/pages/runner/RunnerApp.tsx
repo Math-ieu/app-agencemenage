@@ -12,6 +12,7 @@ import {
   deposerFiletLinge,
   downloadFicheMissionPdf,
   createObjetTrouve,
+  createSignalementCommande,
   extractResults,
 } from '../../api/airbnb';
 import type {
@@ -40,6 +41,10 @@ import {
   Clock,
   ShieldAlert,
   Calendar,
+  History,
+  User as UserIcon,
+  Shirt,
+  AlertOctagon,
 } from 'lucide-react';
 import './RunnerApp.css';
 
@@ -247,11 +252,32 @@ function createInitialCounts(): Record<string, number> {
   };
 }
 
+function formatFiletStatutLabel(statut: string): string {
+  switch (statut) {
+    case 'compte_runner':
+      return 'Compté Runner';
+    case 'en_laverie':
+      return 'Reçu Laverie';
+    case 'en_traitement':
+      return 'En Lavage';
+    case 'en_sechage':
+      return 'Séchage / Repassage';
+    case 'pret':
+      return 'Prêt au départ';
+    case 'remis_runner':
+      return 'Remis au Runner';
+    case 'depose':
+      return 'Déposé Client';
+    default:
+      return statut;
+  }
+}
+
 export default function RunnerApp() {
   const { user, logout } = useAuthStore();
   const addToast = useToastStore((s) => s.addToast);
 
-  const [activeTab, setActiveTab] = useState<'bureau' | 'tournee'>('tournee');
+  const [activeTab, setActiveTab] = useState<'bureau' | 'tournee' | 'filets' | 'historique' | 'profil'>('tournee');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -287,6 +313,13 @@ export default function RunnerApp() {
   const [objetPiece, setObjetPiece] = useState('');
   const [objetPhoto, setObjetPhoto] = useState('');
   const [submittingObjet, setSubmittingObjet] = useState(false);
+
+  // Signaler un problème Modal (F-10)
+  const [problemModalOpen, setProblemModalOpen] = useState(false);
+  const [problemType, setProblemType] = useState<'acces_impossible' | 'filet_introuvable' | 'autre'>('acces_impossible');
+  const [problemDescription, setProblemDescription] = useState('');
+  const [problemPhoto, setProblemPhoto] = useState('');
+  const [submittingProblem, setSubmittingProblem] = useState(false);
 
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -680,6 +713,42 @@ export default function RunnerApp() {
     }
   };
 
+  // ── Signaler un Problème Handler (F-10) ────────────────────────────────────
+  const handleCreateProblemSignalement = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedMission) return;
+    if (!problemDescription.trim()) {
+      addToast('Veuillez décrire le problème rencontré.', 'warning');
+      return;
+    }
+    setSubmittingProblem(true);
+    try {
+      const motifApi = problemType === 'acces_impossible' ? 'acces_impossible' : 'bien_sale';
+      const prefix =
+        problemType === 'filet_introuvable'
+          ? '[Filet introuvable] '
+          : problemType === 'autre'
+          ? '[Incident runner] '
+          : '';
+      await createSignalementCommande({
+        commande: selectedMission.id,
+        motif: motifApi,
+        description: `${prefix}${problemDescription.trim()}`,
+        photos: problemPhoto ? [problemPhoto] : [],
+      });
+      addToast('Problème signalé aux Opérations avec succès.', 'success');
+      setProblemModalOpen(false);
+      setProblemType('acces_impossible');
+      setProblemDescription('');
+      setProblemPhoto('');
+      await fetchData(true);
+    } catch (err: any) {
+      addToast(err?.response?.data?.error || 'Erreur lors du signalement du problème.', 'error');
+    } finally {
+      setSubmittingProblem(false);
+    }
+  };
+
   // ── Objet Trouvé Handler ───────────────────────────────────────────────────
   const handleCreateObjetTrouve = async (e: FormEvent) => {
     e.preventDefault();
@@ -758,14 +827,17 @@ export default function RunnerApp() {
           </div>
         </header>
 
-        {/* Tab Navigation */}
+        {/* Tab Navigation (5 tabs — F-10) */}
         <nav className="rm-nav-bar">
           <button
             type="button"
-            onClick={() => setActiveTab('bureau')}
+            onClick={() => {
+              setSelectedMissionId(null);
+              setActiveTab('bureau');
+            }}
             className={`rm-nav-btn ${activeTab === 'bureau' ? 'active' : ''}`}
           >
-            <Package size={15} />
+            <Package size={14} />
             <span>Retrait Bureau</span>
             <span className="rm-nav-badge">{pendingRetraitBureau.length}</span>
           </button>
@@ -775,11 +847,49 @@ export default function RunnerApp() {
             onClick={() => setActiveTab('tournee')}
             className={`rm-nav-btn ${activeTab === 'tournee' ? 'active' : ''}`}
           >
-            <Truck size={15} />
+            <Truck size={14} />
             <span>Ma Tournée</span>
             <span className="rm-nav-badge">
               {doneStops}/{totalStops}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMissionId(null);
+              setActiveTab('filets');
+            }}
+            className={`rm-nav-btn ${activeTab === 'filets' ? 'active' : ''}`}
+          >
+            <Shirt size={14} />
+            <span>Mes Filets</span>
+            <span className="rm-nav-badge">{filets.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMissionId(null);
+              setActiveTab('historique');
+            }}
+            className={`rm-nav-btn ${activeTab === 'historique' ? 'active' : ''}`}
+          >
+            <History size={14} />
+            <span>Historique</span>
+            <span className="rm-nav-badge">{doneStops}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMissionId(null);
+              setActiveTab('profil');
+            }}
+            className={`rm-nav-btn ${activeTab === 'profil' ? 'active' : ''}`}
+          >
+            <UserIcon size={14} />
+            <span>Profil</span>
           </button>
         </nav>
 
@@ -925,6 +1035,213 @@ export default function RunnerApp() {
                 </div>
               )}
             </>
+          ) : activeTab === 'filets' ? (
+            /* ================================================================= */
+            /* TAB 3 — MES FILETS DU JOUR (ZÉRO PRIX / ZÉRO INTERVENANTE)        */
+            /* ================================================================= */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div className="rm-stepper-section-label">
+                Suivi de vos filets du jour ({filets.length})
+              </div>
+              {filets.length === 0 ? (
+                <div className="rm-empty">
+                  <Shirt size={28} color="#6b7671" style={{ margin: '0 auto 0.5rem' }} />
+                  <div style={{ fontWeight: 700, color: '#141b1a' }}>
+                    Aucun filet associé à votre tournée aujourd&apos;hui
+                  </div>
+                </div>
+              ) : (
+                filets.map((f) => (
+                  <div key={f.id} className="rm-bureau-card">
+                    <div className="rm-bureau-head">
+                      <span className="rm-code-pill">
+                        {f.bien_code || 'BIEN'} · {f.code_filet || 'FILET'}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          padding: '0.2rem 0.55rem',
+                          borderRadius: '999px',
+                          background: f.statut === 'depose' ? '#dcfce7' : '#e0f2fe',
+                          color: f.statut === 'depose' ? '#166534' : '#0369a1',
+                        }}
+                      >
+                        {formatFiletStatutLabel(f.statut)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.84rem', color: '#334155', fontWeight: 600 }}>
+                      <strong>{f.total_pieces}</strong> pièce(s) · {f.sets_calcules} set(s) +{' '}
+                      {f.pieces_supp_calculees} supp.
+                    </div>
+                    {(f.commande_depot_numero || f.commande_ramassage_numero) && (
+                      <div style={{ fontSize: '0.74rem', color: '#6b7671' }}>
+                        {f.commande_depot_numero ? `Dépôt : ${f.commande_depot_numero}` : ''}
+                        {f.commande_depot_numero && f.commande_ramassage_numero ? ' · ' : ''}
+                        {f.commande_ramassage_numero ? `Ramassage : ${f.commande_ramassage_numero}` : ''}
+                      </div>
+                    )}
+                    {f.ecart !== 0 && !f.ecart_arbitre && (
+                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#b3362b' }}>
+                        ⚠ Écart de {f.ecart} pièce(s) en attente d&apos;arbitrage
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          ) : activeTab === 'historique' ? (
+            /* ================================================================= */
+            /* TAB 4 — HISTORIQUE DU JOUR (ARRÊTS TERMINÉS & DÉPÔTS)             */
+            /* ================================================================= */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div className="rm-stepper-section-label">
+                Arrêts terminés aujourd&apos;hui ({doneStops}/{totalStops})
+              </div>
+              {missions.filter((m) => getMissionFiletState(m).allDone).length === 0 ? (
+                <div className="rm-empty">
+                  <History size={28} color="#6b7671" style={{ margin: '0 auto 0.5rem' }} />
+                  <div style={{ fontWeight: 700, color: '#141b1a' }}>
+                    Aucun arrêt terminé pour le moment
+                  </div>
+                  <div style={{ fontSize: '0.78rem', marginTop: '0.25rem' }}>
+                    Vos dépôts et ramassages validés apparaîtront ici automatiquement.
+                  </div>
+                </div>
+              ) : (
+                missions
+                  .filter((m) => getMissionFiletState(m).allDone)
+                  .map((cmd) => {
+                    const st = getMissionFiletState(cmd);
+                    return (
+                      <div key={cmd.id} className="rm-bureau-card">
+                        <div className="rm-bureau-head">
+                          <span className="rm-code-pill">
+                            {cmd.bien_code || 'BIEN'} · {cmd.numero}
+                          </span>
+                          <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1c7a4d' }}>
+                            ✓ Terminé
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                          {cmd.heure_prestation?.slice(0, 5) || '--:--'} · {getNatureBadge(cmd.nature_linge).label}
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: '#6b7671' }}>
+                          {st.depositedFilet ? `Déposé : ${st.depositedFilet.code_filet}` : ''}
+                          {st.depositedFilet && st.ramassageFilet ? ' · ' : ''}
+                          {st.ramassageFilet
+                            ? `Ramassé : ${st.ramassageFilet.total_pieces} pièce(s) (${st.ramassageFilet.sets_calcules} set(s))`
+                            : ''}
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+
+              {filets.filter((f) => f.statut === 'depose').length > 0 && (
+                <div className="rm-card-box">
+                  <div className="rm-card-title">
+                    <span>Filets déposés ({filets.filter((f) => f.statut === 'depose').length})</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    {filets
+                      .filter((f) => f.statut === 'depose')
+                      .map((f) => (
+                        <div
+                          key={f.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            fontSize: '0.8rem',
+                            padding: '0.45rem 0.6rem',
+                            background: '#f8fafc',
+                            borderRadius: '0.5rem',
+                          }}
+                        >
+                          <strong>
+                            {f.bien_code} · {f.code_filet}
+                          </strong>
+                          <span style={{ color: '#1c7a4d', fontWeight: 700 }}>
+                            {f.total_pieces} pcs ✓
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : activeTab === 'profil' ? (
+            /* ================================================================= */
+            /* TAB 5 — PROFIL RUNNER & RÉCAPITULATIF DU JOUR                     */
+            /* ================================================================= */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div className="rm-card-box">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                  <div className="rm-user-avatar" style={{ width: 52, height: 52, fontSize: '1.25rem' }}>
+                    {avatarInitial}
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '1rem', color: '#0f172a' }}>
+                      {runnerDisplayName}
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                      Rôle : Runner Linge · {user?.city || 'Casablanca'}
+                    </div>
+                    {user?.email && (
+                      <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: 2 }}>
+                        {user.email}
+                      </div>
+                    )}
+                    {user?.phone && (
+                      <div style={{ fontSize: '0.76rem', color: '#475569' }}>{user.phone}</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rm-kpis-grid">
+                <div className="rm-kpi-card highlight">
+                  <div className="rm-kpi-val">
+                    {doneStops}/{totalStops}
+                  </div>
+                  <div className="rm-kpi-lbl">Arrêts faits</div>
+                </div>
+                <div className="rm-kpi-card">
+                  <div className="rm-kpi-val">{filets.length}</div>
+                  <div className="rm-kpi-lbl">Filets jour</div>
+                </div>
+                <div className="rm-kpi-card">
+                  <div className="rm-kpi-val">{pendingRetraitBureau.length}</div>
+                  <div className="rm-kpi-lbl">À retirer</div>
+                </div>
+                <div className="rm-kpi-card">
+                  <div className="rm-kpi-val">{alertesFiletsNonPrets.length}</div>
+                  <div className="rm-kpi-lbl">Alertes</div>
+                </div>
+              </div>
+
+              <div className="rm-card-box" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <button
+                  type="button"
+                  onClick={() => fetchData(true)}
+                  disabled={refreshing}
+                  className="rm-btn-secondary"
+                >
+                  <RefreshCw size={15} className={refreshing ? 'rm-spin' : ''} />
+                  <span>Synchroniser ma tournée</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="rm-btn-danger-outline"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                >
+                  <LogOut size={15} />
+                  <span>Se déconnecter</span>
+                </button>
+              </div>
+            </div>
           ) : !selectedMission ? (
             /* ================================================================= */
             /* TAB 2 (LISTE) — MA TOURNÉE DU JOUR                                */
@@ -1567,19 +1884,30 @@ export default function RunnerApp() {
                 </>
               )}
 
-              {/* Quick Action: Signaler Objet Trouvé */}
+              {/* Quick Actions: Signaler Objet Trouvé & Signaler un Problème (F-10) */}
               <div className="rm-card-box">
                 <div className="rm-card-title">
                   <span>Signalement sur place</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setObjetModalOpen(true)}
-                  className="rm-btn-secondary"
-                >
-                  <Search size={16} />
-                  <span>Signaler Objet Trouvé</span>
-                </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setProblemModalOpen(true)}
+                    className="rm-btn-danger-outline"
+                    style={{ width: '100%', justifyContent: 'center' }}
+                  >
+                    <AlertOctagon size={16} />
+                    <span>Signaler un problème (Accès / Filet)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setObjetModalOpen(true)}
+                    className="rm-btn-secondary"
+                  >
+                    <Search size={16} />
+                    <span>Signaler Objet Trouvé</span>
+                  </button>
+                </div>
               </div>
             </>
           )}
@@ -1667,6 +1995,100 @@ export default function RunnerApp() {
                 style={{ width: 'auto' }}
               >
                 Envoyer en arbitrage
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Signaler un Problème (F-10) */}
+      {problemModalOpen && selectedMission && (
+        <div className="rm-modal-overlay" onClick={() => setProblemModalOpen(false)}>
+          <form
+            className="rm-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreateProblemSignalement}
+          >
+            <div className="rm-modal-header">
+              <h3>Signaler un problème — {selectedMission.bien_code}</h3>
+              <button
+                type="button"
+                onClick={() => setProblemModalOpen(false)}
+                style={{ background: 'none', border: 'none', fontSize: '1.1rem', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="rm-modal-body">
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    marginBottom: '0.3rem',
+                  }}
+                >
+                  Type de problème *
+                </label>
+                <select
+                  value={problemType}
+                  onChange={(e) =>
+                    setProblemType(e.target.value as 'acces_impossible' | 'filet_introuvable' | 'autre')
+                  }
+                  className="rm-input"
+                >
+                  <option value="acces_impossible">Accès impossible (boîte à clés / gardien / code)</option>
+                  <option value="filet_introuvable">Filet / linge introuvable sur place</option>
+                  <option value="autre">Autre incident terrain</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    marginBottom: '0.3rem',
+                  }}
+                >
+                  Description détaillée *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Précisez la situation rencontrée sur place..."
+                  value={problemDescription}
+                  onChange={(e) => setProblemDescription(e.target.value)}
+                  className="rm-textarea"
+                />
+              </div>
+              <AirbnbPhotoUploader
+                label="Photo justificative (optionnel)"
+                category="incident"
+                value={problemPhoto}
+                onChange={setProblemPhoto}
+                compact
+              />
+            </div>
+            <div className="rm-modal-footer">
+              <button
+                type="button"
+                onClick={() => setProblemModalOpen(false)}
+                className="rm-btn-secondary"
+                style={{ width: 'auto' }}
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={submittingProblem}
+                className="rm-btn-primary"
+                style={{ width: 'auto', background: '#b3362b' }}
+              >
+                {submittingProblem ? 'Envoi...' : 'Envoyer le signalement'}
               </button>
             </div>
           </form>

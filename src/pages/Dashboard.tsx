@@ -570,6 +570,18 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
+    const typeParam = searchParams.get('type');
+    const airbnbDateParam = searchParams.get('airbnb_date');
+    if (typeParam === 'airbnb' && canViewAirbnbTdb) {
+      setTypeFilter('airbnb');
+    }
+    if (airbnbDateParam && /^\d{4}-\d{2}-\d{2}$/.test(airbnbDateParam)) {
+      setAirbnbCustomDate(airbnbDateParam);
+      setAirbnbDateScope('custom');
+    }
+  }, [searchParams, canViewAirbnbTdb]);
+
+  useEffect(() => {
     if (!canViewAirbnbTdb) return;
     fetchAirbnbTdb(false);
   }, [canViewAirbnbTdb, airbnbDateScope, airbnbCustomDate]);

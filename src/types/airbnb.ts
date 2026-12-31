@@ -35,6 +35,7 @@ export type StatutFiletLinge =
   | 'compte_runner'
   | 'en_laverie'
   | 'en_traitement'
+  | 'en_sechage'
   | 'pret'
   | 'remis_runner'
   | 'depose';
@@ -234,6 +235,7 @@ export interface FiletLinge {
   code_filet: string;
   bien: string;
   bien_code?: string;
+  bien_sets_rechange_client?: number;
   client_name?: string;
   commande_ramassage?: string | null;
   commande_ramassage_numero?: string;
