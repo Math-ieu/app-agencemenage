@@ -112,11 +112,17 @@ const NATURE_LINGE_LABELS: Record<string, string> = {
 };
 
 const STATUT_CMD_LABELS: Record<string, string> = {
-  planifiee: 'Planifiée',
-  attribuee: 'Attribuée',
-  acceptee: 'Acceptée',
+  proposition: 'Proposition iCal',
+  brouillon: 'Brouillon',
+  saisie: 'Saisie',
+  confirmee: 'Confirmée',
+  remontee_tdb: 'Remontée TDB',
+  assignee: 'Assignée',
   en_cours: 'En cours',
-  terminee_preuve: 'Terminée (preuve)',
+  cloturee: 'Clôturée',
+  ecart_linge: 'Écart linge',
+  facturable: 'Facturable',
+  facturee: 'Facturée',
   suspendue: 'Suspendue',
   annulee: 'Annulée',
 };
@@ -240,6 +246,7 @@ export default function RunnerLaverieView() {
   const canManageLaverieLifecycle = role === 'admin' || role === 'responsable_linge';
   const canNotifyClient = ['admin', 'moderateur', 'responsable_commercial', 'commercial'].includes(role);
   const canToggleFacturation = ['admin', 'responsable_facturation', 'responsable_linge'].includes(role);
+  const isPriceMaskedRole = role === 'responsable_linge' || role === 'runner';
 
   const [activeTab, setActiveTab] = useState<SupervisionTab>('suivi');
   const [selectedDate, setSelectedDate] = useState<string>(getTodayYmd());
@@ -479,19 +486,26 @@ export default function RunnerLaverieView() {
   const handleSubmitBilling = async () => {
     if (!billingObs) return;
     const parsed = Number(billingAmount) || 0;
-    if (billingEnabled && parsed <= 0) {
-      addToast('Indiquez un montant > 0 DH pour activer la facturation.', 'warning');
+    if (!isPriceMaskedRole && billingEnabled && parsed < 0) {
+      addToast('Le montant ne peut pas être négatif.', 'warning');
       return;
     }
     setBillingSubmitting(true);
     try {
-      await activerFacturationObservation(billingObs.id, {
+      const payload: { facturee: boolean; montant_facture?: number } = {
         facturee: billingEnabled,
-        montant_facture: billingEnabled ? parsed : 0,
-      });
+      };
+      if (!isPriceMaskedRole) {
+        payload.montant_facture = billingEnabled ? parsed : 0;
+      }
+      await activerFacturationObservation(billingObs.id, payload);
       addToast(
         billingEnabled
-          ? `Facturation activée (${formatDh(parsed)}).`
+          ? isPriceMaskedRole
+            ? 'Statut facturable activé sur cette observation.'
+            : parsed > 0
+              ? `Facturation activée (+${formatDh(parsed)}).`
+              : 'Observation marquée facturable (incluse dans le filet).'
           : 'Observation remise en non-facturée.',
         'success',
       );
@@ -596,10 +610,10 @@ export default function RunnerLaverieView() {
           </div>
         </div>
         <div className="cb-kpi-card">
-          <div className="cb-kpi-label">Montants Figés</div>
+          <div className="cb-kpi-label">{isPriceMaskedRole ? 'Filets Figés' : 'Montants Figés'}</div>
           <div className="cb-kpi-val">{kpis.figes}</div>
           <div style={{ fontSize: '0.78rem', color: '#054A40', fontWeight: 700, marginTop: 4 }}>
-            {formatDh(kpis.totalDhFige)} validés
+            {isPriceMaskedRole ? 'Comptages validés en laverie' : `${formatDh(kpis.totalDhFige)} validés`}
           </div>
         </div>
         <div className="cb-kpi-card">
@@ -1517,13 +1531,13 @@ export default function RunnerLaverieView() {
                 />
                 Activer la facturation exceptionnelle de cette pièce
               </label>
-              {billingEnabled && (
+              {billingEnabled && !isPriceMaskedRole && (
                 <div>
                   <label
                     htmlFor="billing-amount"
                     style={{ display: 'block', fontWeight: 700, fontSize: '0.84rem', marginBottom: 6 }}
                   >
-                    Montant à facturer (DH)
+                    Supplément exceptionnel (DH — 0 si inclus dans le filet)
                   </label>
                   <input
                     id="billing-amount"

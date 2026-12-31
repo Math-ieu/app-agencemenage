@@ -162,7 +162,19 @@ const getAdvanceFields = (form: Record<string, any>) => {
 const buildAirbnbData = (demande: Demande): DevisAirbnbData => {
   const form = demande.formulaire_data || {};
   const total = getTotalPrice(demande, form);
-  const objet = `${demande.service} — ${form.palier_label || form.type_habitation || form.structure || 'Conciergerie Airbnb'}`;
+  const nbBiensRaw = String(form.nombre_biens || form.nb_biens || '').toLowerCase();
+  const isHote = Boolean(
+    form.is_hote === true ||
+    form.airbnb_profile === 'hote' ||
+    nbBiensRaw === '1-2 biens' ||
+    nbBiensRaw === '1-2' ||
+    nbBiensRaw === '1' ||
+    nbBiensRaw === '2'
+  );
+  const isHT = form.is_b2b_ht !== undefined
+    ? Boolean(form.is_b2b_ht)
+    : (!isHote || demande.segment === 'entreprise');
+  const objet = `${demande.service} — ${form.palier_label || form.type_habitation || form.structure || (isHote ? 'Hôte Airbnb (1–2 biens)' : 'Conciergerie Airbnb')}`;
 
   // Build detailed prestation lines from calculator data
   const lignes: Array<{ designation: string; montant: number }> = [];
@@ -172,9 +184,9 @@ const buildAirbnbData = (demande: Demande): DevisAirbnbData => {
     });
   } else {
     const palierLabel = form.palier_label || 'Studio / 1 chambre';
-    const prixPassage = parseMoney(form.prix_passage || form.prix_base || 130);
+    const prixPassage = parseMoney(form.prix_passage || form.prix_base || (isHote ? 180 : 130));
     lignes.push({
-      designation: form.description_tarif || `Prestation Conciergerie Airbnb — ${palierLabel}`,
+      designation: form.description_tarif || `Prestation ${isHote ? 'Ménage Airbnb Hôte' : 'Conciergerie Airbnb'} — ${palierLabel}`,
       montant: prixPassage,
     });
     if (form.zone_eloignee || form.is_far_zone) {
@@ -182,9 +194,9 @@ const buildAirbnbData = (demande: Demande): DevisAirbnbData => {
     }
     const reassortType = form.reassort_type || (form.conso ? 'essentiel' : 'aucun');
     if (reassortType === 'essentiel') {
-      lignes.push({ designation: 'Réassort consommables Essentiel (eau, café, savon...)', montant: 49 });
+      lignes.push({ designation: 'Réassort consommables Essentiel (papier, eau, café, thé, savon...)', montant: 49 });
     } else if (reassortType === 'confort') {
-      lignes.push({ designation: 'Réassort consommables Confort (shampoing, gel douche...)', montant: 79 });
+      lignes.push({ designation: 'Réassort consommables Confort (Essentiel + shampoing, gel douche...)', montant: 79 });
     } else if (parseMoney(form.consommables || form.reassort || 0) > 0) {
       lignes.push({ designation: 'Réassort consommables', montant: parseMoney(form.consommables || form.reassort) });
     }
@@ -196,7 +208,7 @@ const buildAirbnbData = (demande: Demande): DevisAirbnbData => {
     }
     const linenSets = Number(form.linen_sets || 0);
     if (linenSets > 0) {
-      lignes.push({ designation: `Service linge — ${linenSets} set(s) (50 DH/set)`, montant: linenSets * 50 });
+      lignes.push({ designation: `Service linge Casablanca — ${linenSets} set(s) (50 DH/set)`, montant: linenSets * 50 });
     }
   }
   const totalHT = lignes.reduce((s, l) => s + l.montant, 0) || total;
@@ -215,6 +227,7 @@ const buildAirbnbData = (demande: Demande): DevisAirbnbData => {
     objet,
     lignes,
     totalHT,
+    isHT,
     note: form.note_devis,
     ...getAdvanceFields(form),
   };

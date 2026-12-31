@@ -191,7 +191,9 @@ export default function NouvelleCommandeView() {
     [selectedBienDetail, biens, selectedBienId]
   );
 
-  const isRabat = selectedBien?.ville === 'Rabat';
+  const selectedCityNorm = (selectedBien?.ville || '').trim().toLowerCase();
+  const isRabat = selectedCityNorm === 'rabat' || selectedCityNorm === 'marrakech';
+  const restrictedCityLabel = selectedCityNorm === 'marrakech' ? 'Marrakech' : 'Rabat';
   const isVilla = selectedBien?.typologie === 'villa_riad';
   const isClientSuspendu = selectedClient?.statut_airbnb === 'suspendu';
   const isFirstPassage = Boolean(
@@ -199,11 +201,16 @@ export default function NouvelleCommandeView() {
   );
 
   useEffect(() => {
-    if (isRabat && natureLinge !== 'sans_linge') {
-      setNatureLinge('sans_linge');
-      setRamassageSpecifique(false);
+    if (isRabat) {
+      if (natureLinge !== 'sans_linge') {
+        setNatureLinge('sans_linge');
+        setRamassageSpecifique(false);
+      }
+      if (reassort !== 'aucun') {
+        setReassort('aucun');
+      }
     }
-  }, [isRabat, natureLinge]);
+  }, [isRabat, natureLinge, reassort]);
 
   const cutoffInfo = priceData?.cutoff;
   const isCutoffValid = cutoffInfo
@@ -234,7 +241,7 @@ export default function NouvelleCommandeView() {
           date_prestation: date,
           heure_prestation: heure,
           creneau,
-          reassort: reassort === 'aucun' ? null : reassort,
+          reassort: isRabat || reassort === 'aucun' ? null : reassort,
           video: videoOption,
           materiel: materielOption,
           ramassage_specifique: effectiveRamassageSpec,
@@ -308,9 +315,9 @@ export default function NouvelleCommandeView() {
     }
 
     const optionsList: OptionCommande[] = [];
-    if (reassort === 'essentiel') {
+    if (!isRabat && reassort === 'essentiel') {
       optionsList.push({ code: 'reassort_essentiel', label: 'Réassort Essentiel', prix: prixEssentiel });
-    } else if (reassort === 'confort') {
+    } else if (!isRabat && reassort === 'confort') {
       optionsList.push({ code: 'reassort_confort', label: 'Réassort Confort', prix: prixConfort });
     }
     if (videoOption) {
@@ -319,7 +326,8 @@ export default function NouvelleCommandeView() {
     if (materielOption) {
       optionsList.push({ code: 'materiel', label: 'Matériel fourni', prix: prixMateriel });
     }
-    if (!isRabat && natureLinge === 'ramassage_seul' && ramassageSpecifique) {
+    const effectiveRamassageSpec = !isRabat && natureLinge === 'ramassage_seul' && ramassageSpecifique;
+    if (effectiveRamassageSpec) {
       optionsList.push({
         code: 'ramassage_specifique',
         label: 'Ramassage spécifique',
@@ -336,6 +344,8 @@ export default function NouvelleCommandeView() {
         creneau,
         nature_linge: isRabat ? 'sans_linge' : natureLinge,
         options: optionsList,
+        ramassage_specifique: effectiveRamassageSpec,
+        menage_inclus: !effectiveRamassageSpec,
         consigne_ponctuelle: consignePonctuelle.trim(),
         statut: targetStatut,
         source: 'manuel',
@@ -535,7 +545,7 @@ export default function NouvelleCommandeView() {
                     val: 'sans_linge' as NatureLinge,
                     title: 'Sans linge',
                     desc: isRabat
-                      ? 'Ménage uniquement (obligatoire à Rabat).'
+                      ? `Ménage uniquement (obligatoire à ${restrictedCityLabel}).`
                       : 'Turnover ménage sans prestation linge.',
                     disabled: false,
                   },
@@ -552,14 +562,14 @@ export default function NouvelleCommandeView() {
                         setNatureLinge(opt.val);
                         if (opt.val !== 'ramassage_seul') setRamassageSpecifique(false);
                       }}
-                      title={opt.disabled ? 'Désactivé à Rabat : ménage uniquement' : opt.title}
+                      title={opt.disabled ? `Désactivé à ${restrictedCityLabel} : Casablanca uniquement` : opt.title}
                     >
                       <div className="nc-nature-title">
                         <span>{opt.title}</span>
                         {selected && <CheckCircle2 size={16} color="#0d9488" />}
                       </div>
                       <div className="nc-nature-desc">
-                        {opt.disabled ? 'Désactivé à Rabat (ménage seul).' : opt.desc}
+                        {opt.disabled ? `Indisponible à ${restrictedCityLabel} (Casablanca uniquement).` : opt.desc}
                       </div>
                     </div>
                   );
@@ -576,7 +586,9 @@ export default function NouvelleCommandeView() {
             </div>
             <div className="nc-card-body">
               <div className="nc-form-group">
-                <label className="nc-form-label">Pack Réassort (choix exclusif)</label>
+                <label className="nc-form-label">
+                  Pack Réassort (choix exclusif{isRabat ? ` — indisponible à ${restrictedCityLabel}` : ''})
+                </label>
                 <div className="nc-radio-grid">
                   {[
                     {
@@ -584,18 +596,21 @@ export default function NouvelleCommandeView() {
                       label: 'Aucun réassort',
                       price: '0 DH',
                       desc: 'Pas de consommables fournis',
+                      disabled: false,
                     },
                     {
                       val: 'essentiel' as ReassortChoice,
                       label: 'Réassort Essentiel',
                       price: `+${prixEssentiel} DH`,
-                      desc: 'Gel douche, savon, papier toilette, sacs poubelle',
+                      desc: '2 papier hygiénique, 2 eaux, 2 cafés + sucre, 2 thés verts, 1 sac-poubelle, recharge savon mains',
+                      disabled: isRabat,
                     },
                     {
                       val: 'confort' as ReassortChoice,
                       label: 'Réassort Confort',
                       price: `+${prixConfort} DH`,
-                      desc: 'Pack Essentiel + café, thé, eau, accueil complet',
+                      desc: 'Tout le pack Essentiel + recharge shampoing, après-shampoing et gel douche',
+                      disabled: isRabat,
                     },
                   ].map((item) => {
                     const active = reassort === item.val;
@@ -603,8 +618,12 @@ export default function NouvelleCommandeView() {
                       <button
                         key={item.val}
                         type="button"
+                        disabled={item.disabled}
                         className={`nc-radio-card ${active ? 'selected' : ''}`}
-                        onClick={() => setReassort(item.val)}
+                        style={item.disabled ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                        onClick={() => {
+                          if (!item.disabled) setReassort(item.val);
+                        }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
                           <strong style={{ fontSize: '0.86rem', color: '#0f172a' }}>{item.label}</strong>
@@ -618,7 +637,9 @@ export default function NouvelleCommandeView() {
                             {item.price}
                           </span>
                         </div>
-                        <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{item.desc}</span>
+                        <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                          {item.disabled ? `Indisponible à ${restrictedCityLabel} (Casablanca uniquement)` : item.desc}
+                        </span>
                       </button>
                     );
                   })}
@@ -799,7 +820,12 @@ export default function NouvelleCommandeView() {
                   )}
                   {pricing.tarif_repli_applique && (
                     <span className="cb-pill amber" style={{ fontSize: '0.7rem' }}>
-                      Tarif Repli 240 DH (&lt; 3 biens)
+                      Grille Hôte (1–2 biens)
+                    </span>
+                  )}
+                  {!pricing.tarif_repli_applique && (
+                    <span className="cb-pill teal" style={{ fontSize: '0.7rem' }}>
+                      Grille Conciergerie ({pricing.devise_mention || 'DH HT'})
                     </span>
                   )}
                 </div>
@@ -807,15 +833,15 @@ export default function NouvelleCommandeView() {
                 <div className="nc-pricing-rows">
                   <div className="nc-p-row">
                     <span>Prestation ménage ({selectedBien?.typologie || '—'})</span>
-                    <strong>{pricing.prix_menage} DH</strong>
+                    <strong>{pricing.prix_menage} {pricing.devise_mention || 'DH'}</strong>
                   </div>
                   <div className="nc-p-row">
                     <span>Supplément zone éloignée</span>
-                    <strong>{pricing.supplement_zone} DH</strong>
+                    <strong>{pricing.supplement_zone} {pricing.devise_mention || 'DH'}</strong>
                   </div>
                   <div className="nc-p-row">
                     <span>Options (Réassort / Vidéo / Matériel)</span>
-                    <strong>{pricing.prix_options} DH</strong>
+                    <strong>{pricing.prix_options} {pricing.devise_mention || 'DH'}</strong>
                   </div>
                   <div className="nc-p-row linen-row">
                     <span>Chaîne du linge</span>
@@ -824,8 +850,12 @@ export default function NouvelleCommandeView() {
                 </div>
 
                 <div className="nc-pricing-total-box">
-                  <div className="nc-p-total-lbl">Sous-total ferme TTC hors linge</div>
-                  <div className="nc-p-total-val">{pricing.total_ttc_hors_linge} DH</div>
+                  <div className="nc-p-total-lbl">
+                    Sous-total ferme {pricing.is_b2b_ht && !pricing.tva_active ? 'HT' : 'TTC'} hors linge
+                  </div>
+                  <div className="nc-p-total-val">
+                    {pricing.total_ttc_hors_linge} {pricing.tva_active ? 'DH TTC' : (pricing.devise_mention || 'DH')}
+                  </div>
                   <div className="nc-p-total-sub">
                     Client : {getClientDisplayName(selectedClient) || selectedBien?.client_name || '—'}
                   </div>

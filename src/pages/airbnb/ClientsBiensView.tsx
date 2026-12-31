@@ -81,13 +81,27 @@ const VILLES_DISPO = ['Casablanca', 'Rabat', 'Marrakech', 'Tanger', 'Agadir'];
 const DEFAULT_ZONES_ELOIGNEES = [
   'bouskoura',
   'dar bouazza',
+  'mohammedia',
+  'ville verte',
+  'mansouria',
+  'benslimane',
+  'sidi rahal',
+  'almaz',
   'tamaris',
   'nouaceur',
-  'mohammedia',
-  'ain harrouda',
   'mediouna',
   'tit mellil',
-  'sidi rahal',
+  'zenata',
+  'ain harrouda',
+  'harhoura',
+  'temara',
+  'skhirat',
+  'tamesna',
+  'bouknadel',
+  'ain atiq',
+  'ain aouda',
+  'el menzeh',
+  'plage des nations',
 ];
 
 const ACCES_LABELS: Record<AccesType, string> = {
@@ -98,8 +112,8 @@ const ACCES_LABELS: Record<AccesType, string> = {
 };
 
 const DEFAULT_SET_COMPOSITION: Record<string, number> = {
-  housses_couette: 1,
-  draps_plats: 1,
+  housses: 1,
+  draps: 1,
   taies: 2,
   grandes_serviettes: 2,
   petites_serviettes: 2,
@@ -315,13 +329,15 @@ export default function ClientsBiensView() {
     return DEFAULT_ZONES_ELOIGNEES;
   }, [config]);
 
+  const isMarrakechSelected = wizVille.trim().toLowerCase() === 'marrakech';
+  const isRabatSelected = wizVille.trim().toLowerCase() === 'rabat' || isMarrakechSelected;
+
   const quartierMatchesRemoteZone = useMemo(() => {
+    if (isMarrakechSelected) return false;
     const q = wizQuartier.toLowerCase().trim();
     if (!q) return false;
     return remoteZonesList.some((z) => q.includes(z) || z.includes(q));
-  }, [wizQuartier, remoteZonesList]);
-
-  const isRabatSelected = wizVille === 'Rabat';
+  }, [wizQuartier, remoteZonesList, isMarrakechSelected]);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -413,17 +429,21 @@ export default function ClientsBiensView() {
     };
   }, [activeSubtab, editingBien, wizClientId, wizVille]);
 
-  // Enforce Rabat rule in wizard state whenever ville changes to Rabat
+  // Enforce Rabat & Marrakech V6 RC4 rule in wizard state (Casablanca-only for linge, ramassage & réassort)
   useEffect(() => {
-    if (wizVille === 'Rabat') {
+    if (isRabatSelected) {
       setWizServices((prev) => ({
         ...prev,
         linge: false,
         ramassage: false,
+        reassort: false,
       }));
       setWizSetsRechange(0);
     }
-  }, [wizVille]);
+    if (isMarrakechSelected) {
+      setWizZoneEloignee(false);
+    }
+  }, [isRabatSelected, isMarrakechSelected]);
 
   const handleOpenClient360 = async (client: Client) => {
     setSelectedClientDetail(client);
@@ -581,7 +601,7 @@ export default function ClientsBiensView() {
     if (wizServices.menage) servicesArr.push('menage');
     if (!isRabatSelected && wizServices.linge) servicesArr.push('linge');
     if (!isRabatSelected && wizServices.ramassage) servicesArr.push('ramassage');
-    if (wizServices.reassort) servicesArr.push('reassort');
+    if (!isRabatSelected && wizServices.reassort) servicesArr.push('reassort');
 
     const payload: Partial<Bien> = {
       client: Number(wizClientId),
@@ -2352,9 +2372,13 @@ export default function ClientsBiensView() {
                   <div className="cb-rabat-banner">
                     <AlertTriangle size={20} />
                     <div>
-                      <strong>Rabat : ménage uniquement — module linge et ramassage désactivés.</strong>
+                      <strong>
+                        {isMarrakechSelected
+                          ? 'Marrakech : ménage opérationnel (+50 DH/intervenante inclus) — linge, ramassage et réassort désactivés.'
+                          : 'Rabat : ménage uniquement — linge, ramassage et réassort désactivés.'}
+                      </strong>
                       <div style={{ fontSize: '0.78rem', fontWeight: 500 }}>
-                        Les options de linge et de ramassage seront grisées afin de pouvoir l’expliquer au client.
+                        Le service linge, le ramassage et les packs réassort sont disponibles uniquement à Casablanca.
                       </div>
                     </div>
                   </div>
@@ -2375,6 +2399,7 @@ export default function ClientsBiensView() {
                         setWizQuartier(val);
                         const lower = val.toLowerCase().trim();
                         if (
+                          !isMarrakechSelected &&
                           lower &&
                           remoteZonesList.some((z) => lower.includes(z) || z.includes(lower))
                         ) {
@@ -2386,26 +2411,33 @@ export default function ClientsBiensView() {
 
                   <div className="cb-form-group">
                     <label className="cb-form-label">
-                      Zone éloignée (+{config?.supplement_zone_eloignee ?? 50} DH)
+                      {isMarrakechSelected
+                        ? 'Déplacement Marrakech (+50 DH/intervenante inclus)'
+                        : `Zone éloignée (+${config?.supplement_zone_eloignee ?? 50} DH)`}
                     </label>
                     <label
                       className={`cb-switch-card ${
-                        wizZoneEloignee || quartierMatchesRemoteZone ? 'highlighted' : ''
+                        !isMarrakechSelected && (wizZoneEloignee || quartierMatchesRemoteZone) ? 'highlighted' : ''
                       }`}
                     >
                       <div>
                         <div style={{ fontWeight: 700, fontSize: '0.84rem', color: '#0f172a' }}>
-                          Appliquer le supplément zone éloignée
+                          {isMarrakechSelected
+                            ? 'Supplément déjà inclus dans la grille Marrakech'
+                            : 'Appliquer le supplément zone éloignée'}
                         </div>
                         <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
-                          {quartierMatchesRemoteZone
-                            ? 'Quartier détecté automatiquement comme zone éloignée (Bouskoura, Dar Bouazza, etc.)'
-                            : 'Cochez pour les zones périphériques'}
+                          {isMarrakechSelected
+                            ? 'Aucun supplément zone supplémentaire ne s’applique à Marrakech'
+                            : quartierMatchesRemoteZone
+                              ? 'Quartier détecté automatiquement comme zone éloignée (Bouskoura, Dar Bouazza, Harhoura, etc.)'
+                              : 'Cochez pour les zones périphériques'}
                         </div>
                       </div>
                       <input
                         type="checkbox"
-                        checked={wizZoneEloignee}
+                        disabled={isMarrakechSelected}
+                        checked={!isMarrakechSelected && wizZoneEloignee}
                         onChange={(e) => setWizZoneEloignee(e.target.checked)}
                       />
                     </label>
@@ -2518,11 +2550,19 @@ export default function ClientsBiensView() {
                       <span>Ménage / Turnover</span>
                       <input type="checkbox" checked={wizServices.menage} disabled />
                     </label>
-                    <label className="cb-switch-card">
-                      <span>Option Réassort (Essentiel / Confort)</span>
+                    <label className={`cb-switch-card ${isRabatSelected ? 'cb-disabled-service' : ''}`}>
+                      <div>
+                        <div>Option Réassort (Essentiel / Confort)</div>
+                        {isRabatSelected && (
+                          <div style={{ fontSize: '0.72rem', color: '#9a3412' }}>
+                            Casablanca uniquement
+                          </div>
+                        )}
+                      </div>
                       <input
                         type="checkbox"
-                        checked={wizServices.reassort}
+                        disabled={isRabatSelected}
+                        checked={!isRabatSelected && wizServices.reassort}
                         onChange={(e) =>
                           setWizServices((s) => ({ ...s, reassort: e.target.checked }))
                         }
@@ -2533,7 +2573,7 @@ export default function ClientsBiensView() {
                         <div>Service Linge</div>
                         {isRabatSelected && (
                           <div style={{ fontSize: '0.72rem', color: '#9a3412' }}>
-                            Désactivé à Rabat
+                            Casablanca uniquement
                           </div>
                         )}
                       </div>
@@ -2549,7 +2589,7 @@ export default function ClientsBiensView() {
                         <div>Ramassage &amp; Livraison Runner</div>
                         {isRabatSelected && (
                           <div style={{ fontSize: '0.72rem', color: '#9a3412' }}>
-                            Désactivé à Rabat
+                            Casablanca uniquement
                           </div>
                         )}
                       </div>

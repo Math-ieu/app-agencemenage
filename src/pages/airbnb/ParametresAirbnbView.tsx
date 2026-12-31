@@ -68,7 +68,7 @@ const CRON_DEFINITIONS: Array<{
   {
     job: 'sync_ical_turnovers',
     label: 'Synchronisation iCal Turnovers',
-    schedule: '2x / jour',
+    schedule: '3× / jour',
     description: 'Lit tous les flux iCal actifs et crée les propositions de check-out.',
     allowedRoles: ['admin', 'responsable_operations', 'charge_operations'],
   },
@@ -103,6 +103,12 @@ const CRON_DEFINITIONS: Array<{
 ];
 
 const ARTICLE_LABELS: Record<string, string> = {
+  housses: 'Housse de couette',
+  draps: 'Drap plat',
+  taies: 'Taie d’oreiller',
+  grandes_serviettes: 'Grande serviette',
+  petites_serviettes: 'Petite serviette',
+  drap_housse: 'Drap housse',
   drap_double: 'Drap double',
   drap_simple: 'Drap simple',
   housse_couette: 'Housse de couette',
@@ -112,6 +118,7 @@ const ARTICLE_LABELS: Record<string, string> = {
   tapis_bain: 'Tapis de bain',
   peignoir: 'Peignoir',
   torchon: 'Torchon',
+  autre: 'Autre article',
 };
 
 function extractApiError(err: unknown, fallback: string): string {
@@ -554,6 +561,105 @@ export function ParametresAirbnbView() {
                     />
                   </div>
                 </div>
+
+                {/* Grille Hôte (1-2 biens, TTC — V6 RC4) */}
+                <h4 style={{ marginTop: 16, marginBottom: 8, fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                  Grille Hôte Particulier (1–2 biens, TTC — alignée V6 RC4)
+                </h4>
+                <div className="pa-form-grid">
+                  <div className="ab-field">
+                    <label className="ab-label">Hôte Studio (180 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.prix_hote_studio ?? 180}
+                      onChange={(e) => handleField('prix_hote_studio', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Hôte 1 Chambre (180 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.prix_hote_1ch ?? 180}
+                      onChange={(e) => handleField('prix_hote_1ch', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Hôte 2 Chambres (210 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.prix_hote_2ch ?? 210}
+                      onChange={(e) => handleField('prix_hote_2ch', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Hôte 3 Chambres (240 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.prix_hote_3ch ?? 240}
+                      onChange={(e) => handleField('prix_hote_3ch', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Hôte 4 Chambres (270 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.prix_hote_4ch ?? 270}
+                      onChange={(e) => handleField('prix_hote_4ch', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Hôte 5 Chambres (300 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.prix_hote_5ch ?? 300}
+                      onChange={(e) => handleField('prix_hote_5ch', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Hôte Villa / Riad (400 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.prix_hote_villa_riad ?? 400}
+                      onChange={(e) => handleField('prix_hote_villa_riad', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">Supplément Marrakech / interv. (+50 DH)</label>
+                    <input
+                      type="number"
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.surcharge_marrakech_par_intervenante ?? 50}
+                      onChange={(e) => handleField('surcharge_marrakech_par_intervenante', e.target.value)}
+                    />
+                  </div>
+                  <div className="ab-field">
+                    <label className="ab-label">TVA B2B Conciergerie</label>
+                    <select
+                      className="ab-input"
+                      disabled={!isAdmin}
+                      value={draft.tva_active_conciergerie ? 'true' : 'false'}
+                      onChange={(e) => handleField('tva_active_conciergerie', e.target.value === 'true')}
+                    >
+                      <option value="false">Affichage DH HT (TVA non ajoutée auto)</option>
+                      <option value="true">Ajouter TVA ({draft.tva_taux ?? 20}%) sur factures B2B</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
               {/* Card 2: Options, Zones, Seuil Conciergerie */}
@@ -674,7 +780,13 @@ export function ParametresAirbnbView() {
                 {draft.articles_hors_set && draft.articles_hors_set.length > 0 && (
                   <div style={{ fontSize: 12, color: '#475569' }}>
                     <strong>Articles hors set (pièces supp.) :</strong>{' '}
-                    {draft.articles_hors_set.map((a) => ARTICLE_LABELS[a] || a).join(', ')}
+                    {draft.articles_hors_set
+                      .map((a) =>
+                        typeof a === 'string'
+                          ? ARTICLE_LABELS[a] || a
+                          : a.label || ARTICLE_LABELS[a.code] || a.code
+                      )
+                      .join(', ')}
                   </div>
                 )}
 
@@ -801,7 +913,7 @@ export function ParametresAirbnbView() {
                     />
                   </div>
                   <div className="ab-field">
-                    <label className="ab-label">Durée probatoire (3 mois)</label>
+                    <label className="ab-label">Durée probatoire (2 mois)</label>
                     <input
                       type="number"
                       className="ab-input"
@@ -823,7 +935,7 @@ export function ParametresAirbnbView() {
                     />
                   </div>
                   <div className="ab-field">
-                    <label className="ab-label">Synchro iCal / jour (2)</label>
+                    <label className="ab-label">Synchro iCal / jour (3)</label>
                     <input
                       type="number"
                       className="ab-input"

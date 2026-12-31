@@ -32,6 +32,7 @@ import {
   getBiens,
   getCommandeAirbnb,
   getCommandesAirbnb,
+  getCurrentAirbnbConfig,
   getObjetsTrouves,
   getPlanningGrid,
   getSignalementsCommande,
@@ -77,6 +78,7 @@ const STATUT_LABELS: Record<string, string> = {
   brouillon: 'Brouillon',
   saisie: 'À assigner',
   confirmee: 'Confirmée',
+  remontee_tdb: 'Remontée TDB',
   assignee: 'Assignée',
   en_cours: 'En cours',
   cloturee: 'Clôturée',
@@ -430,11 +432,22 @@ export function PlanningExecutionView() {
   };
 
   const isVillaRiad = assignDetailCmd?.bien_details?.typologie === 'villa_riad';
-  const assignCity = (assignDetailCmd?.bien_details?.ville || '').toLowerCase();
+  const assignCity = (assignDetailCmd?.bien_details?.ville || '').trim().toLowerCase();
   const assignNeedsRunner =
     assignCmd !== null &&
     assignCmd.nature_linge !== 'sans_linge' &&
-    assignCity !== 'rabat';
+    assignCity !== 'rabat' &&
+    assignCity !== 'marrakech';
+
+  const [tarifRemiseHeure, setTarifRemiseHeure] = useState<number>(60);
+  useEffect(() => {
+    getCurrentAirbnbConfig()
+      .then((res) => {
+        const val = Number(res.data?.tarif_remise_en_etat_heure);
+        if (Number.isFinite(val) && val > 0) setTarifRemiseHeure(val);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleConfirmAssign = async () => {
     if (!assignCmd || !selectedAgent1) {
@@ -1949,7 +1962,7 @@ export function PlanningExecutionView() {
               </div>
               {validerSig.motif === 'bien_sale' && (
                 <div className="ab-field">
-                  <label className="ab-label">Montant remise en état proposé (DH — défaut 60 DH/h)</label>
+                  <label className="ab-label">Montant remise en état proposé (DH — défaut {tarifRemiseHeure} DH/h)</label>
                   <input
                     type="number"
                     min="0"

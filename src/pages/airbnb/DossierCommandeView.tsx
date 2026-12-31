@@ -57,6 +57,7 @@ import {
   indiquerInstructionObjetTrouve,
   restituerObjetTrouve,
   getJournalAuditAirbnb,
+  getCurrentAirbnbConfig,
   extractResults,
   resolveAirbnbMediaUrl,
 } from '../../api/airbnb';
@@ -199,6 +200,16 @@ export default function DossierCommandeView() {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const [tarifRemiseHeure, setTarifRemiseHeure] = useState<number>(60);
+
+  useEffect(() => {
+    getCurrentAirbnbConfig()
+      .then((res) => {
+        const val = Number(res.data?.tarif_remise_en_etat_heure);
+        if (Number.isFinite(val) && val > 0) setTarifRemiseHeure(val);
+      })
+      .catch(() => {});
+  }, []);
 
   // List filters
   const [search, setSearch] = useState('');
@@ -574,12 +585,14 @@ export default function DossierCommandeView() {
   const handleSubmitValiderRemise = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCmd) return;
+    const heuresVal = Number(remiseHeures) || 1;
     setActionBusy(true);
     try {
       await validerRemiseEnEtat(activeCmd.id, {
-        heures: Number(remiseHeures) || 1,
+        heures: heuresVal,
+        montant: heuresVal * tarifRemiseHeure,
       });
-      addToast('Remise en état validée par les opérations (60 DH/h).', 'success');
+      addToast(`Remise en état validée par les opérations (${tarifRemiseHeure} DH/h).`, 'success');
       setIsValiderRemiseOpen(false);
       await refreshActiveDossier();
     } catch (err) {
@@ -596,8 +609,8 @@ export default function DossierCommandeView() {
     e.preventDefault();
     if (!accordTarget) return;
     const preuve = accordPreuveUrl.trim() || accordPreuveText.trim();
-    if (!preuve) {
-      addToast('Une preuve écrite (texte ou capture WhatsApp/email) est obligatoire.', 'error');
+    if (accordDecision === 'accepte' && !preuve) {
+      addToast('Une preuve écrite (texte ou capture WhatsApp/email) est obligatoire pour un accord.', 'error');
       return;
     }
     const heuresNum = Number(accordHeures) || 1;
@@ -607,7 +620,7 @@ export default function DossierCommandeView() {
         await accordRemiseEnEtat(accordTarget.commandeId, {
           decision: accordDecision === 'accepte' ? 'accepte' : 'refusee',
           accord_preuve: preuve,
-          montant: accordDecision === 'accepte' ? heuresNum * 60 : 0,
+          montant: accordDecision === 'accepte' ? heuresNum * tarifRemiseHeure : 0,
         });
         addToast(
           accordDecision === 'accepte'
@@ -619,7 +632,7 @@ export default function DossierCommandeView() {
         await accordClientSignalement(accordTarget.signalementId, {
           accord_client: accordDecision,
           accord_preuve: preuve,
-          montant: accordDecision === 'accepte' ? heuresNum * 60 : 0,
+          montant: accordDecision === 'accepte' ? heuresNum * tarifRemiseHeure : 0,
         });
         addToast('Réponse client enregistrée sur le signalement.', 'success');
       }
@@ -745,17 +758,17 @@ export default function DossierCommandeView() {
       : filet.comptage_runner;
     if (!counts) return null;
 
-    const req: Record<string, { label: string; perSet: number }> = {
-      housses_couette: { label: 'Housse de couette', perSet: 1 },
-      draps_plats: { label: 'Drap plat', perSet: 1 },
-      taies: { label: "Taie d'oreiller", perSet: 2 },
-      grandes_serviettes: { label: 'Grande serviette', perSet: 2 },
-      petites_serviettes: { label: 'Petite serviette', perSet: 2 },
+    const req: Record<string, { label: string; perSet: number; aliases: string[] }> = {
+      housses: { label: 'Housse de couette', perSet: 1, aliases: ['housses', 'housses_couette', 'housse_couette'] },
+      draps: { label: 'Drap plat', perSet: 1, aliases: ['draps', 'draps_plats', 'drap_plat'] },
+      taies: { label: "Taie d'oreiller", perSet: 2, aliases: ['taies', 'taies_oreiller'] },
+      grandes_serviettes: { label: 'Grande serviette', perSet: 2, aliases: ['grandes_serviettes', 'serviettes_grandes'] },
+      petites_serviettes: { label: 'Petite serviette', perSet: 2, aliases: ['petites_serviettes', 'serviettes_petites'] },
     };
     let minRatio = Infinity;
     let limitingLabel = '';
-    Object.entries(req).forEach(([k, info]) => {
-      const qty = counts[k] || 0;
+    Object.values(req).forEach((info) => {
+      const qty = info.aliases.reduce((acc, alias) => acc + (counts[alias] || 0), 0);
       const ratio = Math.floor(qty / info.perSet);
       if (ratio < minRatio) {
         minRatio = ratio;

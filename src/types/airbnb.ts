@@ -66,6 +66,13 @@ export type StatutObjetTrouve =
   | 'restitue'
   | 'conserve_agence';
 
+export interface AirbnbArticleHorsSet {
+  code: string;
+  label: string;
+  actif?: boolean;
+  libelle_libre?: boolean;
+}
+
 export interface AirbnbConfig {
   id: string;
   prix_studio: number | string;
@@ -75,6 +82,16 @@ export interface AirbnbConfig {
   prix_4ch: number | string;
   prix_5ch: number | string;
   prix_villa_riad: number | string;
+  prix_hote_studio?: number | string;
+  prix_hote_1ch?: number | string;
+  prix_hote_2ch?: number | string;
+  prix_hote_3ch?: number | string;
+  prix_hote_4ch?: number | string;
+  prix_hote_5ch?: number | string;
+  prix_hote_villa_riad?: number | string;
+  surcharge_marrakech_par_intervenante?: number | string;
+  tva_active_conciergerie?: boolean;
+  tva_taux?: number | string;
   intervenantes_par_typologie: Record<string, number>;
   seuil_biens_conciergerie: number;
   tarif_repli_standard: number | string;
@@ -89,7 +106,7 @@ export interface AirbnbConfig {
   tarif_remise_en_etat_heure: number | string;
   photos_attendues: string[];
   set_composition_standard: Record<string, number>;
-  articles_hors_set: string[];
+  articles_hors_set: Array<string | AirbnbArticleHorsSet>;
   prix_set_linge_standard: number | string;
   prix_piece_supp_linge: number | string;
   forfait_min_linge: number | string;
@@ -515,12 +532,15 @@ export interface FacturationResume {
 }
 
 export interface CalendrierEcheanceItem {
+  cycle?: number;
   cycle_label?: string;
   mode?: string;
   periode_debut: string;
   periode_fin: string;
   date_emission: string;
   date_echeance: string;
+  probatoire?: boolean;
   est_probatoire?: boolean;
   est_prorata?: boolean;
+  note?: string;
 }

@@ -653,7 +653,7 @@ export default function RunnerApp() {
         const bienCode = selectedMission.bien_code || 'BIEN';
         const createRes = await createFiletLinge({
           bien: selectedMission.bien,
-          code_filet: `FIL-${bienCode}-${Date.now().toString().slice(-4)}`,
+          code_filet: `SAC-${bienCode}-${Date.now().toString().slice(-4)}`,
           commande_ramassage: selectedMission.id,
         });
         targetFiletId = createRes.data.id;

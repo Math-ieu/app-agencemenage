@@ -26,6 +26,7 @@ interface DevisAirbnbData {
   objet: string;
   lignes: DevisAirbnbLine[];
   totalHT: number;
+  isHT?: boolean;
   note?: string;
   avanceActive?: boolean;
   avanceType?: 'pourcentage' | 'fixe';
@@ -161,12 +162,17 @@ export function genererDevisAirbnb(data: DevisAirbnbData, logoBase64?: string, s
   doc.text('DÉTAIL DE LA PRESTATION', MARGIN, y);
   y += 6;
 
+  const isHT = data.isHT !== false;
+  const amountColLabel = isHT ? 'Montant HT' : 'Montant';
+  const totalLabel = isHT ? 'TOTAL HT' : 'TOTAL';
+  const currencySuffix = isHT ? 'DH HT' : 'DH';
+
   doc.setFillColor(243, 244, 246);
   doc.rect(MARGIN, y, CONTENT_W, 8, 'F');
   doc.setFontSize(10);
   doc.setTextColor(55, 65, 81);
   doc.text('Désignation', MARGIN + 4, y + 5.5);
-  doc.text('Montant HT', RIGHT - 4, y + 5.5, { align: 'right' });
+  doc.text(amountColLabel, RIGHT - 4, y + 5.5, { align: 'right' });
   y += 10;
 
   doc.setFont('helvetica', 'normal');
@@ -190,9 +196,9 @@ export function genererDevisAirbnb(data: DevisAirbnbData, logoBase64?: string, s
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-  doc.text('TOTAL HT', RIGHT - 50, y + 2, { align: 'right' });
+  doc.text(totalLabel, RIGHT - 50, y + 2, { align: 'right' });
   doc.setTextColor(BLUE[0], BLUE[1], BLUE[2]);
-  doc.text(`${formatNumber(data.totalHT)} DH`, RIGHT - 4, y + 2, { align: 'right' });
+  doc.text(`${formatNumber(data.totalHT)} ${currencySuffix}`, RIGHT - 4, y + 2, { align: 'right' });
   y += 12;
 
   if (data.avanceActive) {
@@ -219,7 +225,10 @@ export function genererDevisAirbnb(data: DevisAirbnbData, logoBase64?: string, s
   }
 
   // Note box
-  const noteText = `Note : ${data.note || "Ce tarif est valable pour chaque passage. En cas de fréquence mensuelle (4 passages ou plus), un tarif préférentiel peut être discuté avec votre chargé de clientèle."}`;
+  const defaultNote = isHT
+    ? "Tarif préférentiel Conciergerie (3 biens et plus), exprimé en DH HT par passage. À Marrakech, le déplacement (+50 DH/intervenante) est inclus dans la grille. Le service linge et les packs réassort sont disponibles uniquement à Casablanca."
+    : "Tarif Hôte (1 à 2 biens) par passage. À partir de 3 biens confiés, le tarif préférentiel Conciergerie (DH HT) s'applique. Le service linge et les packs réassort sont disponibles uniquement à Casablanca.";
+  const noteText = `Note : ${data.note || defaultNote}`;
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
   const noteWrapped = doc.splitTextToSize(noteText, CONTENT_W - 8);
@@ -264,7 +273,11 @@ export function genererDevisAirbnb(data: DevisAirbnbData, logoBase64?: string, s
   doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
 
   const optionsList = [
-    { name: "Réassort consommables (savon liquide, café, papier toilette...)", price: "+25 DH" }
+    { name: "Réassort Essentiel (2 papier hygiénique, 2 eaux, 2 cafés + sucre, 2 thés verts, 1 sac-poubelle, recharge savon mains) — Casablanca", price: "+49 DH" },
+    { name: "Réassort Confort (Tout le pack Essentiel + recharge shampoing, après-shampoing et gel douche) — Casablanca", price: "+79 DH" },
+    { name: "Vidéo avant / après intervention (preuve filmée)", price: "+10 DH" },
+    { name: "Mise à disposition du matériel & produits par l'agence", price: "+29 DH" },
+    { name: "Service linge (lavage, séchage, pliage, collecte & livraison) — Casablanca", price: "50 DH / set (+5 DH/pc)" },
   ];
 
   optionsList.forEach((opt, idx) => {
@@ -318,13 +331,13 @@ export function genererDevisAirbnb(data: DevisAirbnbData, logoBase64?: string, s
   doc.setFontSize(10);
   doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
   const conditions = [
-    "• Le client doit mettre à disposition ses propres produits ménagers, torchons, seau, serpillère, raclette et balai. Sans ces éléments, la mission ne peut pas démarrer.",
-    "• Le client doit disposer d'un minimum de 2 sets de linge propre à chaque passage (3 sets recommandés en période de pluie).",
+    "• Le client met à disposition ses produits ménagers et son matériel (torchons, seau, serpillère, raclette, balai), sauf souscription de l'option « Matériel & produits fournis (+29 DH) ».",
+    "• Pour le service linge (disponible uniquement à Casablanca), le client doit disposer d'un minimum de 3 sets de linge propre par logement.",
     "• La femme de ménage ne lave pas le linge chez le client et n'utilise pas sa machine à laver. Le lavage est pris en charge par notre équipe en dehors du bien.",
-    "• Tout article supplémentaire remis en dehors du set standard est facturé 5 DH par pièce. Le service linge nécessite au minimum 1 set complet.",
+    "• Tarification linge (Casablanca) : 50 DH par set standard (8 pièces), +5 DH par pièce supplémentaire hors set, avec un forfait minimum de 50 DH dès qu'il y a du linge présent.",
     "• Une tolérance de 30 minutes de retard est accordée. Nos intervenantes se déplacent en transport en commun.",
-    "• La femme de ménage effectue un tour du bien à son arrivée. Si le temps estimé dépasse la durée prévue de plus de 30 minutes, la mission est annulée sauf accord du client pour des heures supplémentaires, validé avec la chargée de clientèle.",
-    "• Le réassort de vos produits ménagers est inclus si vous les mettez à disposition. L'agence n'apporte pas ses propres produits pour le moment.",
+    "• La femme de ménage effectue un tour du bien à son arrivée. En cas de salissure anormale nécessitant une remise en état, un accord écrit du client est requis avant toute facturation supplémentaire.",
+    "• La mise en place de vos propres consommables est incluse si vous les fournissez sur place ; les packs Réassort Essentiel (+49 DH) et Confort (+79 DH) sont disponibles en option à Casablanca.",
   ];
   conditions.forEach((c, ci) => {
     const wrapped = doc.splitTextToSize(`${ci + 1}. ${c.replace(/^•\s*/, '')}`, CONTENT_W);

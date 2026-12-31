@@ -910,24 +910,32 @@ export const OptionalServicesBlock: React.FC<FormBlockProps> = ({ formData, setF
 /* ====  AIRBNB BLOCKS  ======= */
 /* ============================= */
 
-export const AIRBNB_CONCIERGERIE_PRICES: Record<string, { label: string; price: number; note?: string }> = {
-    '1chambre': { label: 'Studio / 1 chambre', price: 130 },
-    '2chambres': { label: '2 chambres', price: 160 },
-    '3chambres': { label: '3 chambres', price: 190 },
-    '4chambres': { label: '4 chambres', price: 220 },
-    '5chambres': { label: '5 chambres', price: 250 },
-    'villa': { label: 'Villa / Riad', price: 300, note: '2 femmes de ménage' }
+export const AIRBNB_CONCIERGERIE_PRICES: Record<string, { label: string; price: number; hostPrice: number; cleaners: number; note?: string }> = {
+    '1chambre': { label: 'Studio / 1 chambre', price: 130, hostPrice: 180, cleaners: 1 },
+    '2chambres': { label: '2 chambres', price: 160, hostPrice: 210, cleaners: 1 },
+    '3chambres': { label: '3 chambres', price: 190, hostPrice: 240, cleaners: 1 },
+    '4chambres': { label: '4 chambres', price: 220, hostPrice: 270, cleaners: 1 },
+    '5chambres': { label: '5 chambres', price: 250, hostPrice: 300, cleaners: 1 },
+    'villa': { label: 'Villa / Riad', price: 300, hostPrice: 400, cleaners: 2, note: '2 femmes de ménage' }
 };
 
 export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFormData }) => {
     const sizeTier = (formData.size_tier || formData.sizeTier || '1chambre') as string;
     const nbBiens = formData.nombre_biens || '3 biens';
-    const isFarZone = Boolean(formData.zone_eloignee || formData.is_far_zone);
-    const reassortType = formData.reassort_type || (formData.conso ? 'essentiel' : 'aucun');
+    const isHote = nbBiens === '1-2 biens' || formData.is_hote === true || formData.airbnb_profile === 'hote';
+    const cityNorm = String(formData.ville || formData.city || 'Casablanca')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+    const isMarrakech = cityNorm === 'marrakech';
+    const isNoLinenOrReassort = cityNorm === 'rabat' || isMarrakech;
+    const isFarZone = !isMarrakech && Boolean(formData.zone_eloignee || formData.is_far_zone);
+    const reassortType = isNoLinenOrReassort ? 'aucun' : (formData.reassort_type || (formData.conso ? 'essentiel' : 'aucun'));
     const videoApres = Boolean(formData.video_apres);
     const materielFourni = Boolean(formData.materiel_fourni);
-    const serviceLinge = Boolean(formData.service_linge || (formData.linen_sets && formData.linen_sets > 0));
-    const linenSets = Number(formData.linen_sets || (serviceLinge ? 1 : 0));
+    const serviceLinge = !isNoLinenOrReassort && Boolean(formData.service_linge || (formData.linen_sets && formData.linen_sets > 0));
+    const linenSets = isNoLinenOrReassort ? 0 : Number(formData.linen_sets || (serviceLinge ? 1 : 0));
 
     const handleSizeSelect = (key: string) => {
         setFormData({
@@ -938,6 +946,7 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
     };
 
     const handleReassortChange = (type: 'aucun' | 'essentiel' | 'confort') => {
+        if (isNoLinenOrReassort && type !== 'aucun') return;
         setFormData({
             ...formData,
             reassort_type: type,
@@ -947,7 +956,9 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
 
     return (
         <div className="ws-form-block">
-            <div className="ws-section-header">Tarif Conciergerie Airbnb</div>
+            <div className="ws-section-header">
+                {isHote ? 'Tarif Ménage Airbnb — Hôte (1–2 biens)' : 'Tarif Conciergerie Airbnb (3+ biens · DH HT)'}
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', padding: '1rem' }}>
                 
                 {/* Orientation & Nombre de biens */}
@@ -963,7 +974,13 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
                                     key={opt}
                                     type="button"
                                     onClick={() => {
-                                        setFormData({ ...formData, nombre_biens: opt });
+                                        const nextIsHote = opt === '1-2 biens';
+                                        setFormData({
+                                            ...formData,
+                                            nombre_biens: opt,
+                                            is_hote: nextIsHote,
+                                            airbnb_profile: nextIsHote ? 'hote' : 'conciergerie',
+                                        });
                                     }}
                                     style={{
                                         padding: '0.4rem 0.85rem',
@@ -981,21 +998,27 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
                             );
                         })}
                     </div>
-                    {nbBiens === '1-2 biens' && (
-                        <div style={{ marginTop: '0.75rem', padding: '0.6rem 0.85rem', background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: '0.5rem', fontSize: '0.75rem', color: '#92400e' }}>
-                            ⚠️ <strong>Information :</strong> Le tarif conciergerie s'applique à partir de 3 biens. Pour 1 ou 2 biens, préférez le service <strong>Ménage Standard</strong>.
+                    {isHote ? (
+                        <div style={{ marginTop: '0.75rem', padding: '0.6rem 0.85rem', background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '0.5rem', fontSize: '0.75rem', color: '#1e40af' }}>
+                            <strong>Grille Hôte (1–2 biens, TTC)</strong> appliquée automatiquement. Le tarif préférentiel <strong>Conciergerie (DH HT)</strong> s&apos;active à partir de 3 biens.
+                        </div>
+                    ) : (
+                        <div style={{ marginTop: '0.75rem', padding: '0.6rem 0.85rem', background: '#ecfdf5', border: '1px solid #6ee7b7', borderRadius: '0.5rem', fontSize: '0.75rem', color: '#065f46' }}>
+                            <strong>Grille Conciergerie (3+ biens)</strong> : tarifs préférentiels exprimés en <strong>DH HT</strong>.
                         </div>
                     )}
                 </div>
 
-                {/* Sélection Type de Logement (Prix Conciergerie) */}
+                {/* Sélection Type de Logement */}
                 <div>
                     <label style={{ display: 'block', fontWeight: 700, fontSize: '0.85rem', marginBottom: '0.5rem', color: '#1e293b' }}>
-                        Type de logement (Prix fixe par intervention)
+                        Type de logement ({isHote ? 'Tarif Hôte par passage' : 'Tarif Conciergerie HT par passage'}{isMarrakech ? ' · Marrakech +50 DH/interv. inclus' : ''})
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.75rem' }}>
                         {Object.entries(AIRBNB_CONCIERGERIE_PRICES).map(([key, item]) => {
                             const isSelected = sizeTier === key || (key === '1chambre' && sizeTier === 'studio');
+                            const baseUnit = isHote ? item.hostPrice : item.price;
+                            const displayedPrice = baseUnit + (isMarrakech ? 50 * item.cleaners : 0);
                             return (
                                 <button
                                     key={key}
@@ -1005,7 +1028,9 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
                                     style={{ padding: '0.85rem', textAlign: 'left', borderRadius: '0.75rem', cursor: 'pointer' }}
                                 >
                                     <div style={{ fontWeight: 700, fontSize: '0.8rem', color: isSelected ? 'var(--primary)' : '#1e293b' }}>{item.label}</div>
-                                    <div style={{ fontWeight: 800, fontSize: '1.05rem', marginTop: '0.2rem', color: isSelected ? 'var(--primary)' : '#0f172a' }}>{item.price} DH</div>
+                                    <div style={{ fontWeight: 800, fontSize: '1.05rem', marginTop: '0.2rem', color: isSelected ? 'var(--primary)' : '#0f172a' }}>
+                                        {displayedPrice} {isHote ? 'DH' : 'DH HT'}
+                                    </div>
                                     {item.note && (
                                         <div style={{ fontSize: '0.65rem', color: '#64748b', marginTop: '0.15rem' }}>{item.note}</div>
                                     )}
@@ -1031,22 +1056,27 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
 
                 <hr style={{ border: 'none', borderTop: '1px solid #e2e8f0', margin: '0.25rem 0' }} />
 
-                {/* Zone éloignée */}
-                <div style={{ padding: '0.75rem', background: '#fcfcfc', border: '1px solid #e2e8f0', borderRadius: '0.6rem' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                {/* Zone éloignée (Casablanca & Rabat ; déjà inclus à Marrakech) */}
+                <div style={{ padding: '0.75rem', background: '#fcfcfc', border: '1px solid #e2e8f0', borderRadius: '0.6rem', opacity: isMarrakech ? 0.65 : 1 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: isMarrakech ? 'not-allowed' : 'pointer' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                             <input
                                 type="checkbox"
+                                disabled={isMarrakech}
                                 checked={isFarZone}
                                 onChange={(e) => setFormData({ ...formData, zone_eloignee: e.target.checked, is_far_zone: e.target.checked })}
                                 style={{ width: '1.1rem', height: '1.1rem', accentColor: 'var(--primary)' }}
                             />
                             <div>
                                 <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>Zone éloignée / Périphérie</span>
-                                <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Bouskoura, Dar Bouazza, Mansouria, Almaz, Sidi Rahal, Mohammédia, etc.</div>
+                                <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                                    {isMarrakech
+                                        ? 'Déplacement (+50 DH/intervenante) déjà inclus dans la grille Marrakech.'
+                                        : 'Casablanca (Bouskoura, Dar Bouazza, Almaz, Mohammédia…) · Rabat (Harhoura, Témara, Skhirat, Bouknadel…)'}
+                                </div>
                             </div>
                         </div>
-                        <span style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--primary)' }}>+50 DH</span>
+                        <span style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--primary)' }}>{isMarrakech ? 'Inclus' : '+50 DH'}</span>
                     </label>
                 </div>
 
@@ -1054,18 +1084,23 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                     <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#1e293b' }}>Options complémentaires</div>
                     
-                    {/* Réassort Consommables */}
-                    <div style={{ padding: '0.75rem', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '0.6rem' }}>
-                        <div style={{ fontWeight: 600, fontSize: '0.8rem', marginBottom: '0.4rem', color: '#334155' }}>Réassort consommables</div>
+                    {/* Réassort Consommables (Casablanca uniquement) */}
+                    <div style={{ padding: '0.75rem', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '0.6rem', opacity: isNoLinenOrReassort ? 0.65 : 1 }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.8rem', marginBottom: '0.4rem', color: '#334155' }}>
+                            Réassort consommables {isNoLinenOrReassort ? '(Indisponible hors Casablanca)' : '(Casablanca)'}
+                        </div>
                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                             {[
                                 { type: 'aucun', label: 'Aucun', price: '0 DH' },
-                                { type: 'essentiel', label: 'Essentiel (eau, café, papier, savon...)', price: '+49 DH' },
-                                { type: 'confort', label: 'Confort (+ shampoing, gel douche...)', price: '+79 DH' }
-                            ].map((opt) => (
+                                { type: 'essentiel', label: 'Essentiel (papier, eau, café, thé, savon...)', price: '+49 DH' },
+                                { type: 'confort', label: 'Confort (Essentiel + shampoing, gel douche...)', price: '+79 DH' }
+                            ].map((opt) => {
+                                const disabledOpt = isNoLinenOrReassort && opt.type !== 'aucun';
+                                return (
                                 <button
                                     key={opt.type}
                                     type="button"
+                                    disabled={disabledOpt}
                                     onClick={() => handleReassortChange(opt.type as any)}
                                     style={{
                                         flex: 1,
@@ -1077,14 +1112,15 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
                                         color: reassortType === opt.type ? 'var(--primary)' : '#334155',
                                         fontWeight: reassortType === opt.type ? 700 : 500,
                                         fontSize: '0.75rem',
-                                        cursor: 'pointer',
+                                        cursor: disabledOpt ? 'not-allowed' : 'pointer',
                                         textAlign: 'left'
                                     }}
                                 >
                                     <div>{opt.label}</div>
                                     <div style={{ fontWeight: 800, marginTop: '0.15rem' }}>{opt.price}</div>
                                 </button>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
 
@@ -1117,20 +1153,26 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
                         </label>
                     </div>
 
-                    {/* Service Linge (Casablanca) */}
-                    <div style={{ padding: '0.85rem', border: '1px dashed var(--primary)', borderRadius: '0.75rem', backgroundColor: 'hsl(var(--primary) / 0.04)' }}>
+                    {/* Service Linge (Casablanca uniquement) */}
+                    <div style={{ padding: '0.85rem', border: '1px dashed var(--primary)', borderRadius: '0.75rem', backgroundColor: 'hsl(var(--primary) / 0.04)', opacity: isNoLinenOrReassort ? 0.55 : 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
                             <div>
-                                <div style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--primary)' }}>🧺 Service linge (Casablanca)</div>
+                                <div style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--primary)' }}>
+                                    🧺 Service linge {isNoLinenOrReassort ? '(Indisponible hors Casablanca)' : '(Casablanca)'}
+                                </div>
                                 <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.15rem' }}>
-                                    +50 DH / set complet (8 pièces: lavage, séchage, repassage, livraison inclus)
+                                    {isNoLinenOrReassort
+                                        ? 'Service linge et collecte disponibles uniquement à Casablanca.'
+                                        : '+50 DH / set complet (8 pièces, +5 DH/pièce supp., forfait min. 50 DH)'}
                                 </div>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                 <button
                                     type="button"
                                     className="ws-room-btn"
+                                    disabled={isNoLinenOrReassort}
                                     onClick={() => {
+                                        if (isNoLinenOrReassort) return;
                                         const newSets = Math.max(0, linenSets - 1);
                                         setFormData({
                                             ...formData,
@@ -1147,7 +1189,9 @@ export const FormulesAirbnbBlock: React.FC<FormBlockProps> = ({ formData, setFor
                                 <button
                                     type="button"
                                     className="ws-room-btn"
+                                    disabled={isNoLinenOrReassort}
                                     onClick={() => {
+                                        if (isNoLinenOrReassort) return;
                                         const newSets = linenSets + 1;
                                         setFormData({
                                             ...formData,

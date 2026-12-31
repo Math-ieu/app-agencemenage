@@ -297,9 +297,14 @@ export interface PricingInput {
     produits: boolean;
     torchons: boolean;
     ville: string;
+    city?: string;
     quartier?: string;
     zone_fee?: number | null;
     zone_fee_ht?: number | null;
+    nombre_biens?: string;
+    nb_biens?: string;
+    is_hote?: boolean;
+    airbnb_profile?: string;
     date: string;
     date_reservation?: string;
     date_demarrage?: string;
@@ -443,35 +448,78 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
         return Math.round(corePrice);
     }
 
-    // 1.5. Ménage Airbnb (Conciergerie)
+    // 1.5. Ménage Airbnb (Aligné V6 RC4 : Hôte 1–2 biens vs Conciergerie 3+ biens, Marrakech +50/intervenante, Casablanca-only linge & réassort)
     if (serviceLower.includes('airbnb') || serviceLower.includes('air bnb')) {
         const AIRBNB_CONCIERGERIE_RATES: Record<string, number> = {
             studio: 130,
+            '1ch': 130,
             '1chambre': 130,
+            '2ch': 160,
             '2chambres': 160,
             '2chambresDoubleSDB': 160,
+            '3ch': 190,
             '3chambres': 190,
+            '4ch': 220,
             '4chambres': 220,
+            '5ch': 250,
             '5chambres': 250,
-            villa: 300
+            villa: 300,
+            villa_riad: 300,
+        };
+        const AIRBNB_HOTE_RATES: Record<string, number> = {
+            studio: 180,
+            '1ch': 180,
+            '1chambre': 180,
+            '2ch': 210,
+            '2chambres': 210,
+            '2chambresDoubleSDB': 210,
+            '3ch': 240,
+            '3chambres': 240,
+            '4ch': 270,
+            '4chambres': 270,
+            '5ch': 300,
+            '5chambres': 300,
+            villa: 400,
+            villa_riad: 400,
         };
 
         const sizeTier = (input.size_tier || input.sizeTier || '1chambre') as string;
-        const basePrice = AIRBNB_CONCIERGERIE_RATES[sizeTier] ?? 130;
+        const nbBiensRaw = String(input.nombre_biens || input.nb_biens || '').toLowerCase();
+        const isHote = Boolean(
+            input.is_hote === true ||
+            input.airbnb_profile === 'hote' ||
+            nbBiensRaw === '1-2 biens' ||
+            nbBiensRaw === '1-2' ||
+            nbBiensRaw === '1' ||
+            nbBiensRaw === '2'
+        );
+        const cityNorm = String(ville || input.ville || input.city || 'Casablanca')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim()
+            .toLowerCase();
+        const isMarrakech = cityNorm === 'marrakech';
+        const isNoLinenOrReassort = cityNorm === 'rabat' || isMarrakech;
+        const isVilla = sizeTier === 'villa' || sizeTier === 'villa_riad';
+
+        const baseGrid = isHote ? AIRBNB_HOTE_RATES : AIRBNB_CONCIERGERIE_RATES;
+        const basePrice = (baseGrid[sizeTier] ?? (isHote ? 180 : 130)) + (isMarrakech ? (isVilla ? 100 : 50) : 0);
 
         let singleVisitPrice = basePrice;
 
-        // Zone éloignée (+50 DH)
-        if (input.zone_eloignee || input.is_far_zone || locationSurcharge > 0) {
+        // Zone éloignée (+50 DH hors Marrakech où le déplacement est déjà inclus dans la grille)
+        if (!isMarrakech && (input.zone_eloignee || input.is_far_zone || locationSurcharge > 0)) {
             singleVisitPrice += 50;
         }
 
-        // Réassort consommables (+49 DH Essentiel, +79 DH Confort)
-        const reassortType = input.reassort_type || (input.conso ? 'essentiel' : 'aucun');
-        if (reassortType === 'essentiel') {
-            singleVisitPrice += 49;
-        } else if (reassortType === 'confort') {
-            singleVisitPrice += 79;
+        // Réassort consommables (+49 DH Essentiel, +79 DH Confort — Casablanca uniquement)
+        if (!isNoLinenOrReassort) {
+            const reassortType = input.reassort_type || (input.conso ? 'essentiel' : 'aucun');
+            if (reassortType === 'essentiel') {
+                singleVisitPrice += 49;
+            } else if (reassortType === 'confort') {
+                singleVisitPrice += 79;
+            }
         }
 
         // Vidéo avant/après (+10 DH)
@@ -484,10 +532,12 @@ export const calculateTotalPrice = (input: PricingInput): number | 'Sur devis' =
             singleVisitPrice += 29;
         }
 
-        // Service Linge (+50 DH / set)
-        const linenSets = Number(input.linen_sets || (input.service_linge ? 1 : 0));
-        if (linenSets > 0) {
-            singleVisitPrice += linenSets * 50;
+        // Service Linge (+50 DH / set — Casablanca uniquement)
+        if (!isNoLinenOrReassort) {
+            const linenSets = Number(input.linen_sets || (input.service_linge ? 1 : 0));
+            if (linenSets > 0) {
+                singleVisitPrice += linenSets * 50;
+            }
         }
 
         if (isSubscription && !isOneShot) {

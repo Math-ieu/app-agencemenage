@@ -98,6 +98,12 @@ const NATURE_LINGE_LABELS: Record<NatureLinge, string> = {
 };
 
 const ARTICLE_LABELS: Record<string, string> = {
+  housses: 'Housse de couette',
+  draps: 'Drap plat',
+  taies: 'Taie d’oreiller',
+  grandes_serviettes: 'Grande serviette',
+  petites_serviettes: 'Petite serviette',
+  drap_housse: 'Drap housse',
   drap_double: 'Drap double',
   drap_simple: 'Drap simple',
   housse_couette: 'Housse de couette',
@@ -106,9 +112,18 @@ const ARTICLE_LABELS: Record<string, string> = {
   serviette_petite: 'Petite serviette',
   tapis_bain: 'Tapis de bain',
   peignoir: 'Peignoir',
+  peignoirs: 'Peignoir',
   torchon: 'Torchon',
+  torchons: 'Torchon',
+  autre: 'Autre article',
+  autres: 'Autres articles',
   divers: 'Divers',
 };
+
+function isNoLinenOrReassortCity(ville?: string | null): boolean {
+  const norm = (ville || '').trim().toLowerCase();
+  return norm === 'rabat' || norm === 'marrakech';
+}
 
 function extractApiError(err: unknown, fallback: string): string {
   const e = err as {
@@ -432,15 +447,21 @@ export function EspaceConciergerieView() {
   const getPropDraft = (cmd: CommandeAirbnb): PropDraft => {
     if (propDrafts[cmd.id]) return propDrafts[cmd.id];
     const bien = biensById[String(cmd.bien)];
-    const isRabat = (bien?.ville || cmd.bien_ville || '').toLowerCase() === 'rabat';
+    const noLinenOrReassort = isNoLinenOrReassortCity(bien?.ville || cmd.bien_ville);
     const hasEssentiel = (cmd.options || []).some((o) => o.code === 'reassort_essentiel');
     const hasConfort = (cmd.options || []).some((o) => o.code === 'reassort_confort');
     return {
       heure_prestation: cmd.heure_prestation?.slice(0, 5) || '11:00',
-      nature_linge: isRabat ? 'sans_linge' : cmd.nature_linge || 'depot_ramassage',
-      reassort: hasConfort ? 'reassort_confort' : hasEssentiel ? 'reassort_essentiel' : 'aucun',
-      video: (cmd.options || []).some((o) => o.code === 'video_cloture'),
-      materiel: (cmd.options || []).some((o) => o.code === 'materiel_menage'),
+      nature_linge: noLinenOrReassort ? 'sans_linge' : cmd.nature_linge || 'depot_ramassage',
+      reassort: noLinenOrReassort
+        ? 'aucun'
+        : hasConfort
+          ? 'reassort_confort'
+          : hasEssentiel
+            ? 'reassort_essentiel'
+            : 'aucun',
+      video: (cmd.options || []).some((o) => o.code === 'video' || o.code === 'video_cloture'),
+      materiel: (cmd.options || []).some((o) => o.code === 'materiel' || o.code === 'materiel_menage'),
       consigne_ponctuelle: cmd.consigne_ponctuelle || '',
     };
   };
@@ -459,14 +480,14 @@ export function EspaceConciergerieView() {
     }
     const draft = getPropDraft(cmd);
     const bien = biensById[String(cmd.bien)];
-    const isRabat = (bien?.ville || cmd.bien_ville || '').toLowerCase() === 'rabat';
+    const noLinenOrReassort = isNoLinenOrReassortCity(bien?.ville || cmd.bien_ville);
     setPropBusyId(cmd.id);
     try {
       const res = await confirmerPropositionIcal(cmd.id, {
         heure_prestation: draft.heure_prestation,
-        nature_linge: isRabat ? 'sans_linge' : draft.nature_linge,
+        nature_linge: noLinenOrReassort ? 'sans_linge' : draft.nature_linge,
         consigne_ponctuelle: draft.consigne_ponctuelle,
-        reassort: draft.reassort === 'aucun' ? null : draft.reassort,
+        reassort: noLinenOrReassort || draft.reassort === 'aucun' ? null : draft.reassort,
         video: draft.video,
         materiel: draft.materiel,
       });
@@ -498,15 +519,16 @@ export function EspaceConciergerieView() {
     }
   };
 
-  // Tab 3: Order calculation & Rabat enforcement
+  // Tab 3: Order calculation & Rabat/Marrakech V6 RC4 enforcement
   const selectedOrderBien = orderBienId ? biensById[orderBienId] : undefined;
-  const orderIsRabat = (selectedOrderBien?.ville || '').toLowerCase() === 'rabat';
+  const orderIsRabat = isNoLinenOrReassortCity(selectedOrderBien?.ville);
 
   useEffect(() => {
-    if (orderIsRabat && orderLinge !== 'sans_linge') {
-      setOrderLinge('sans_linge');
+    if (orderIsRabat) {
+      if (orderLinge !== 'sans_linge') setOrderLinge('sans_linge');
+      if (orderReassort !== 'aucun') setOrderReassort('aucun');
     }
-  }, [orderIsRabat, orderLinge]);
+  }, [orderIsRabat, orderLinge, orderReassort]);
 
   useEffect(() => {
     if (orderHeure < '12:00' && orderCreneau !== 'matin') setOrderCreneau('matin');
@@ -525,11 +547,11 @@ export function EspaceConciergerieView() {
       date_prestation: orderDate,
       heure_prestation: orderHeure,
       creneau: orderCreneau,
-      reassort: orderReassort === 'aucun' ? null : orderReassort,
+      reassort: orderIsRabat || orderReassort === 'aucun' ? null : orderReassort,
       video: orderVideo,
       materiel: orderMateriel,
-      ramassage_specifique: !orderIsRabat && orderLinge === 'ramassage_seul',
-      menage_inclus: orderLinge !== 'ramassage_seul',
+      ramassage_specifique: false,
+      menage_inclus: true,
     })
       .then((res) => {
         if (!cancelled) setQuoteData(res.data);
@@ -579,16 +601,16 @@ export function EspaceConciergerieView() {
     setOrderSubmitting(true);
     try {
       const options: Array<{ code: string; label: string; prix: number }> = [];
-      if (orderReassort === 'reassort_essentiel') {
+      if (!orderIsRabat && orderReassort === 'reassort_essentiel') {
         options.push({ code: 'reassort_essentiel', label: 'Réassort Essentiel', prix: 49 });
-      } else if (orderReassort === 'reassort_confort') {
+      } else if (!orderIsRabat && orderReassort === 'reassort_confort') {
         options.push({ code: 'reassort_confort', label: 'Réassort Confort', prix: 79 });
       }
       if (orderVideo) {
-        options.push({ code: 'video_cloture', label: 'Vidéo de clôture', prix: 10 });
+        options.push({ code: 'video', label: 'Vidéo avant / après', prix: 10 });
       }
       if (orderMateriel) {
-        options.push({ code: 'materiel_menage', label: 'Matériel ménage', prix: 29 });
+        options.push({ code: 'materiel', label: 'Matériel fourni', prix: 29 });
       }
 
       const res = await createCommandeAirbnb({
@@ -617,7 +639,7 @@ export function EspaceConciergerieView() {
 
   // Tab 4: Add Bien & iCal
   useEffect(() => {
-    if (nbVille.trim().toLowerCase() === 'rabat' && nbService !== 'menage_seul') {
+    if (isNoLinenOrReassortCity(nbVille) && nbService !== 'menage_seul') {
       setNbService('menage_seul');
     }
   }, [nbVille, nbService]);
@@ -629,6 +651,7 @@ export function EspaceConciergerieView() {
     }
     setBienSubmitting(true);
     try {
+      const noLinenCity = isNoLinenOrReassortCity(nbVille);
       await createBien({
         client: selectedClientId,
         nom_bien: nbNom.trim() || undefined,
@@ -640,8 +663,8 @@ export function EspaceConciergerieView() {
         salles_de_bain: Number(nbSdb) || 1,
         acces_type: nbAccesType,
         acces_detail: nbAccesDetail.trim(),
-        services_souscrits: [nbVille.trim().toLowerCase() === 'rabat' ? 'menage_seul' : nbService],
-        sets_rechange_client: Number(nbSetsClient) || 3,
+        services_souscrits: !noLinenCity && nbService === 'menage_et_linge' ? ['menage', 'linge'] : ['menage'],
+        sets_rechange_client: noLinenCity ? 0 : Number(nbSetsClient) || 3,
       });
       addToast('Demande de logement envoyée (statut : en attente de validation).', 'success');
       setAddBienOpen(false);
@@ -1177,7 +1200,8 @@ export function EspaceConciergerieView() {
                       <label className="ab-label">Réassort exclusif</label>
                       <select
                         className="ab-input"
-                        value={draft.reassort}
+                        disabled={isRabat}
+                        value={isRabat ? 'aucun' : draft.reassort}
                         onChange={(e) =>
                           updatePropDraft(cmd, { reassort: e.target.value as ReassortChoice })
                         }
@@ -1423,7 +1447,9 @@ export function EspaceConciergerieView() {
             </div>
 
             <div className="ab-field">
-              <label className="ab-label">Réassort consommables (exclusif)</label>
+              <label className="ab-label">
+                Réassort consommables (exclusif{orderIsRabat ? ' — indisponible hors Casablanca' : ''})
+              </label>
               <div className="ec-radio-row">
                 <button
                   type="button"
@@ -1435,24 +1461,28 @@ export function EspaceConciergerieView() {
                 </button>
                 <button
                   type="button"
+                  disabled={orderIsRabat}
                   className={`ec-radio-card ${orderReassort === 'reassort_essentiel' ? 'is-active' : ''}`}
-                  onClick={() =>
+                  onClick={() => {
+                    if (orderIsRabat) return;
                     setOrderReassort((prev) =>
                       prev === 'reassort_essentiel' ? 'aucun' : 'reassort_essentiel'
-                    )
-                  }
+                    );
+                  }}
                 >
                   <strong>Réassort Essentiel</strong>
                   <span style={{ fontSize: 12, color: '#054a40' }}>+49 DH</span>
                 </button>
                 <button
                   type="button"
+                  disabled={orderIsRabat}
                   className={`ec-radio-card ${orderReassort === 'reassort_confort' ? 'is-active' : ''}`}
-                  onClick={() =>
+                  onClick={() => {
+                    if (orderIsRabat) return;
                     setOrderReassort((prev) =>
                       prev === 'reassort_confort' ? 'aucun' : 'reassort_confort'
-                    )
-                  }
+                    );
+                  }}
                 >
                   <strong>Réassort Confort</strong>
                   <span style={{ fontSize: 12, color: '#054a40' }}>+79 DH</span>

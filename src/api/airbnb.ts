@@ -108,11 +108,24 @@ export const getCommandesAirbnb = (params?: Record<string, unknown>) =>
 export const getCommandeAirbnb = (id: string) =>
   apiClient.get<CommandeAirbnb>(`/api/airbnb/commandes/${id}/`);
 
-export const createCommandeAirbnb = (data: Partial<CommandeAirbnb> & { forcer_hors_delai?: boolean; motif_derogation?: string }) =>
-  apiClient.post<CommandeAirbnb>('/api/airbnb/commandes/', data);
+export const createCommandeAirbnb = (
+  data: Partial<CommandeAirbnb> & {
+    forcer_hors_delai?: boolean;
+    motif_derogation?: string;
+    ramassage_specifique?: boolean;
+    menage_inclus?: boolean;
+  }
+) => apiClient.post<CommandeAirbnb>('/api/airbnb/commandes/', data);
 
-export const updateCommandeAirbnb = (id: string, data: Partial<CommandeAirbnb> & { forcer_hors_delai?: boolean; motif_derogation?: string }) =>
-  apiClient.patch<CommandeAirbnb>(`/api/airbnb/commandes/${id}/`, data);
+export const updateCommandeAirbnb = (
+  id: string,
+  data: Partial<CommandeAirbnb> & {
+    forcer_hors_delai?: boolean;
+    motif_derogation?: string;
+    ramassage_specifique?: boolean;
+    menage_inclus?: boolean;
+  }
+) => apiClient.patch<CommandeAirbnb>(`/api/airbnb/commandes/${id}/`, data);
 
 export const deleteCommandeAirbnb = (id: string) =>
   apiClient.delete(`/api/airbnb/commandes/${id}/`);
@@ -135,13 +148,20 @@ export const calculateCommandePrice = (data: {
     pricing: {
       typologie: string;
       grille_version?: string;
+      grille_appliquee?: 'hote' | 'conciergerie';
       tarif_repli_applique?: boolean;
+      is_b2b_ht?: boolean;
+      devise_mention?: string;
+      surcharge_marrakech?: number;
       prix_menage: number;
       is_zone_eloignee: boolean;
       supplement_zone: number;
       options?: Array<{ code: string; label: string; prix: number }>;
       prix_options: number;
       remise_en_etat: number;
+      montant_ht?: number;
+      montant_tva?: number;
+      tva_active?: boolean;
       total_ttc_hors_linge: number;
     };
     cutoff: {

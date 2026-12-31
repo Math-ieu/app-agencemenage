@@ -62,10 +62,13 @@ const STATUT_FACTURE_LABELS: Record<string, string> = {
 };
 
 const MODE_FACTURATION_LABELS: Record<string, string> = {
+  quinzaine: 'Fin de quinzaine',
+  mensuel: 'Fin de mois',
+  passage: 'Après chaque passage',
   fin_quinzaine: 'Fin de quinzaine',
   fin_mois: 'Fin de mois',
-  au_passage: 'Au passage',
-  par_commande: 'Au passage',
+  au_passage: 'Après chaque passage',
+  par_commande: 'Après chaque passage',
 };
 
 function extractApiError(err: unknown, fallback: string): string {
@@ -631,7 +634,7 @@ export function FacturationAirbnbView() {
         client_id: Number(basculeClientId),
         motif: basculeMotif.trim(),
       });
-      addToast('Bascule mensuelle probatoire annulée — client maintenu en fin de quinzaine.', 'success');
+      addToast('Bascule mensuelle probatoire annulée — client repassé en facturation après chaque passage.', 'success');
       setBasculeOpen(false);
       await loadMainData();
     } catch (err) {
@@ -679,7 +682,7 @@ export function FacturationAirbnbView() {
           {!isRFOrAdmin && !isRCOrAdmin && (
             <span className="fa-badge fa-badge--gold">Lecture seule ({role})</span>
           )}
-          {isRCOrAdmin && (
+          {(isRCOrAdmin || isRFOrAdmin) && (
             <button
               type="button"
               className="ab-btn ab-btn--ghost"
@@ -1033,7 +1036,7 @@ export function FacturationAirbnbView() {
             <div>
               <h3 style={{ margin: 0 }}>Calendrier des 5 prochaines échéances de facturation</h3>
               <p className="fa-sub" style={{ margin: '4px 0 0' }}>
-                Cycles : 26→10 (émis 11, échéance 15), 11→25 (émis 26, échéance 30), Mensuel le 26 (+4j), prorata et probatoire 3 mois.
+                Cycles : 26→10 (émis 11, échéance 15), 11→25 (émis 26, échéance 30), Mensuel le 26 (+4j), prorata et probatoire 2 mois.
               </p>
             </div>
             <select
